@@ -122,7 +122,7 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 - At 0:00: short chime (per-user mute) and flashing 00:00. Nothing locks.
 
 ### Activity log
-- Logged: note added, text edited (on finish), moved between columns, resized, deleted, restored, action created, Tidy/Undo, timer start/stop/reset, joined/left/removed, board locked, new team link issued.
+- Logged: note added, text edited (on finish), moved between columns, resized, deleted, restored, action created, Tidy/Undo, timer start/stop/reset, joined (first time only; leaving is shown by Team presence, decided by David 2026-12-03)/removed, board locked, new team link issued.
 - Not logged: moves within a column.
 - Entry: time, name + colour, what, note ref. Shown to everyone in a collapsible panel under Team. Delete entries carry **Restore** (author/facilitator).
 - Deleted with the board.
