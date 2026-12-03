@@ -90,7 +90,11 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 | Tidy, timer, export, delete board, remove person, lock board | ❌ | ✅ | ❌ |
 
 - A note being dragged is **held** by the dragger (outlined in their colour); others cannot grab it until it drops. Holds expire if the holder disconnects.
-- **Moderation**: facilitator can **Remove** a participant (disconnects them, revokes their token; their notes stay) and **Lock board** (no new joins). A removed person can rejoin under a new name until the board is locked; Lock is the real barrier, and nothing stronger is attempted because it would require tracking.
+- **Moderation** (decided by David 2026-12-03): facilitator can **Remove** a participant (disconnects them, revokes their token; their notes stay) and **Lock board**.
+  - **Lock retires the current team link**: its secret stops working for anyone. People already on the board are unaffected — their participant tokens still rejoin after a reload or network drop.
+  - **Share** (the Invite button) on a locked board issues a **fresh team link** for the same board; only the new link admits new people. The old, possibly leaked link stays dead.
+  - So a leaked link is handled by: Remove the stranger → Lock (kills the leaked link) → Share a fresh link privately with anyone still to join.
+  - Facilitators always get in with the facilitator link (rotated separately with Regenerate facilitator link). Nothing stronger than this is attempted because it would require tracking people.
 - **Multiple facilitators** are allowed: anyone opening the facilitator link becomes one, including on a locked board. The facilitator menu offers "Copy facilitator link". A lost facilitator link has no recovery; the board expires normally.
 
 ### Notes
@@ -118,7 +122,7 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 - At 0:00: short chime (per-user mute) and flashing 00:00. Nothing locks.
 
 ### Activity log
-- Logged: note added, text edited (on finish), moved between columns, resized, deleted, restored, action created, Tidy/Undo, timer start/stop/reset, joined/left/removed, board locked.
+- Logged: note added, text edited (on finish), moved between columns, resized, deleted, restored, action created, Tidy/Undo, timer start/stop/reset, joined/left/removed, board locked, new team link issued.
 - Not logged: moves within a column.
 - Entry: time, name + colour, what, note ref. Shown to everyone in a collapsible panel under Team. Delete entries carry **Restore** (author/facilitator).
 - Deleted with the board.
