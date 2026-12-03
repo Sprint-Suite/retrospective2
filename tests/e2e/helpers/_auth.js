@@ -1,13 +1,13 @@
-async function injectSession(context, sessionId = "s-e2e") {
+async function injectSession(context, sessionId = 's-e2e') {
   await context.addCookies([
     {
-      name: "retro_session",
+      name: 'retro_session',
       value: sessionId,
-      domain: "127.0.0.1",
-      path: "/",
+      domain: '127.0.0.1',
+      path: '/',
       httpOnly: true,
-      sameSite: "Lax"
-    }
+      sameSite: 'Lax',
+    },
   ]);
 }
 

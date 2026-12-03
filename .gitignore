@@ -14,3 +14,4 @@ retros.db-wal
 .superpowers/
 data/
 tests/e2e/.data/
+coverage/
