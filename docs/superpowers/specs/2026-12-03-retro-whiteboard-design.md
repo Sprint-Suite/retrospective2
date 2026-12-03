@@ -176,6 +176,10 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 - **Edit leases**: 30s, renewed while typing, saved then released on blur, released on disconnect/expiry. Saves carry the note version; stale saves are rejected and the local draft stays in the editor with "This note changed; copy your text".
 - Tests cover reconnects, duplicate tabs, stale messages, two facilitators racing Tidy/undo/remove, facilitator removal + rotation, expiry, HTTP token revocation, CSV fixtures.
 
+## Accessibility
+
+**Decided by David (2026-12-03): the board canvas is not accessible to keyboard-only or screen-reader users in this version, and the app says so.** The banner, toolbar, Team, Activity, splash, join and export UI are accessible HTML. An accessible list view is a candidate follow-up project.
+
 ## Gate before planning: Konva spike
 
 A throwaway spike must pass before the canvas approach is committed: latest Chrome, Edge, Firefox, Safari on a mid-range laptop at 1366×768 and 1920×1080, plus iPad Safari for touch; 300 items with 10 simulated remote draggers at ≥55fps during drag; text overlay within 1px at 50/100/200% zoom with IME input; touch resize; ≥12px text at standard Tidy size at Fit-width on 1366px.
