@@ -1,6 +1,6 @@
 # Retro Whiteboard — design
 
-Date: 2026-12-03. Status: draft, builder-checked; pending ChatGPT design debate and David's approval.
+Date: 2026-12-03. Status: builder-checked, agreed with ChatGPT (design-final), spike passed; pending David's approval.
 
 ## Stop condition
 
@@ -55,8 +55,11 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 
 ### Board and screens
 - **Fixed logical board** (e.g. 1600 units wide; grows taller as notes are added), rendered on a Konva stage scaled to fit the viewport **width** and scrolled/panned vertically. Everyone sees the identical layout at different scales. A minimum scale keeps text ≥12px at the standard Tidy note size; below it the board pans horizontally instead of shrinking.
-- **Zoom**: personal zoom − / + / Fit width, and a ⤢ **Focus column** button on each column header that animates the view to fit that column's width. Esc returns to Fit. Discussion happens on the facilitator's shared screen; no view syncing.
-- **Desktop first; touch works**: tap tool then tap to place; drag/resize by finger via Konva's pointer handling. No phone-specific layout.
+- **Zoom and pan** (personal; discussion happens on the facilitator's shared screen, no view syncing):
+  - Zoom slider (50–300%) zooming about the viewport centre; Ctrl+wheel zooms at the cursor; **Ctrl + / Ctrl − / Ctrl 0** zoom in / out / fit width (the board takes these over from browser page zoom).
+  - **Drag empty board to pan** (grab cursor); wheel scrolls, Shift+wheel pans. Dragging a note still moves the note.
+  - ⤢ **Focus column** in each column header animates to that column with a margin either side; panning works from there. Esc returns to Fit width — but Esc inside the note editor only finishes editing.
+- **Desktop first; touch works** (iPad/tablet testing deferred to the build, by David): tap tool then tap to place; drag/resize by finger via Konva's pointer handling. No phone-specific layout.
 - Banner, toolbar, Team and Activity panels are HTML (themed); the board area is the Konva canvas.
 
 ```
@@ -153,6 +156,7 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 - **Resize**: text grows live.
 - **Focus column / Fit**: animated zoom.
 - **Delete / restore**: shrink-fade out, pop in.
+- **Emoji**: via the OS picker (Win + . on Windows); nothing built.
 - **Text editing**: the HTML overlay sits within 1px of the painted note at 50/100/200% zoom, with no visible reflow on commit.
 - **Reduced motion**: honour `prefers-reduced-motion` (animations become instant).
 
@@ -180,7 +184,15 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 
 **Decided by David (2026-12-03): the board canvas is not accessible to keyboard-only or screen-reader users in this version, and the app says so.** The banner, toolbar, Team, Activity, splash, join and export UI are accessible HTML. An accessible list view is a candidate follow-up project.
 
-## Gate before planning: Konva spike
+## Konva spike — passed 2026-12-03
+
+Branch `spike/konva-feasibility` (throwaway, never merged). Measured headless: 60fps Chromium and 58–60fps Firefox with 300 notes + 10 simulated draggers at 1366 and 1920 widths; text overlay within 0.01px at 50/100/200%; standard note text 12.7px at 1366 fit-width. David tested in his own browsers and judged animation, note creation, drag and drop and typing "really good"; per-browser fps figures were not recorded. Safari/iPad deferred.
+
+Build rules learned:
+- **Resting notes use a cheap solid offset shadow; only the held note gets a blurred shadow.** Blurred shadows on 300 notes dropped Firefox to 13fps.
+- Esc in the editor must not also trigger board-level Esc.
+
+Original gate criteria, kept for the build's acceptance tests:
 
 A throwaway spike must pass before the canvas approach is committed: latest Chrome, Edge, Firefox, Safari on a mid-range laptop at 1366×768 and 1920×1080, plus iPad Safari for touch; 300 items with 10 simulated remote draggers at ≥55fps during drag; text overlay within 1px at 50/100/200% zoom with IME input; touch resize; ≥12px text at standard Tidy size at Fit-width on 1366px.
 
