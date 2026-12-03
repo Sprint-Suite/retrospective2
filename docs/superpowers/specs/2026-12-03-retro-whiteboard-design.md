@@ -54,8 +54,8 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 ## Decisions
 
 ### Board and screens
-- **Fixed logical board** (e.g. 1600 units wide; grows taller as notes are added), rendered on a Konva stage scaled to fit each viewport. Everyone sees the identical layout at different scales.
-- **Zoom**: personal zoom − / + / Fit board, and a ⤢ **Focus column** button on each column header that animates the view to fill the screen with that column. Esc returns to Fit. Discussion happens on the facilitator's shared screen; no view syncing.
+- **Fixed logical board** (e.g. 1600 units wide; grows taller as notes are added), rendered on a Konva stage scaled to fit the viewport **width** and scrolled/panned vertically. Everyone sees the identical layout at different scales. A minimum scale keeps text ≥12px at the standard Tidy note size; below it the board pans horizontally instead of shrinking.
+- **Zoom**: personal zoom − / + / Fit width, and a ⤢ **Focus column** button on each column header that animates the view to fit that column's width. Esc returns to Fit. Discussion happens on the facilitator's shared screen; no view syncing.
 - **Desktop first; touch works**: tap tool then tap to place; drag/resize by finger via Konva's pointer handling. No phone-specific layout.
 - Banner, toolbar, Team and Activity panels are HTML (themed); the board area is the Konva canvas.
 
@@ -121,23 +121,28 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 - Deleted with the board.
 
 ### Export (facilitator)
-- **CSV**: one row per item — `Type, #, Column, Text, Author, Owner, Linked notes, Created`. Activity log as a separate CSV.
+- **CSV**: one row per item — `Type, #, Column, Text, Author, Owner, Linked notes, Created`. Activity log as a separate CSV. **Formula neutralisation** on every user-controlled cell: if the original value, or the value after leading whitespace/control characters, starts with `= + - @ \t \r`, prefix `'`. Tested against a malicious-strings fixture.
 - **JSON**: the whole board (notes, actions, links, team, activity).
-- **Copy for Confluence** (Cloud): puts rich HTML on the clipboard — title/date, attendees, one table per column, actions table with owner and source notes. Must be verified by pasting into a real Confluence Cloud page.
-- Deleted notes are excluded. No data in exports beyond what is on the board.
+- **Copy for Confluence** (Cloud): rich HTML on the clipboard — title/date, attendees, one table per column, actions table with owner and source notes. Every user field escaped. If the clipboard write fails, a dialog shows the rendered HTML in a contenteditable region for manual select-and-copy (keeps rich content); if that fails too, it says plainly that plain text won't paste as a table. Verified by pasting into a real Confluence Cloud page.
+- Exports exclude secrets, token hashes and deleted content; links to deleted notes keep only `#14 (deleted)`.
 
 ### Retention and deletion
-- Boards persist in SQLite (survive restarts).
-- **Delete now**: facilitator, confirmed by typing the board name; everything is removed immediately; connected users see "This board has been deleted".
-- **Expiry: 14 days after creation**, shown in the banner ("Deleted automatically on 17 Dec"). Boards with no notes after 24 hours are deleted early. The daily retention script performs both.
+- Boards persist in SQLite (survive restarts), with `PRAGMA secure_delete=ON` and routine WAL checkpoints.
+- **Delete now**: facilitator, confirmed by typing the board name; the board is gone from the app immediately; connected sockets get "This board has been deleted" and are closed.
+- **Expiry: 14 days after creation**, shown in the banner. Boards where no item (note or action, including deleted ones) was ever created are removed after 24 hours.
+- Expiry is enforced on join, on every operation and at startup; an in-process cleanup timer runs every 15 minutes and closes sockets of removed boards. The existing retention code (based on `closed_at`) is rewritten.
+- **Claims are limited to what is verified**: "removed from the app immediately / within 15 minutes of expiry while the server runs, or at next startup". No physical-erasure deadline is promised.
+- **Backups**: board data is excluded from routine backups. The old production db is backed up once at cutover, kept 30 days, then destroyed; `docs/deployment.md` backup advice is updated to match.
+- App logs never contain note text, names or secrets.
 
 ### Usage counting
 - Server-side daily counters only: boards created, notes created, exports. No IPs, names or cookies.
 
 ### Abuse limits (config, adjustable)
 - 30 participants per board, 300 notes, 500 chars per note, 60-char board name.
-- Board creation rate limit ~10/hour per address, held in memory only.
-- **Cloudflare Turnstile** on board creation, reusing Scrum Poker's `lib/turnstile.js`. The privacy page states that Cloudflare processes visitor addresses for bot checks; the app itself still stores none.
+- Board creation rate limit ~10/hour per address, held in memory only. Express `trust proxy` set to the nginx hop only.
+- Also bounded: 500 soft-deleted items (beyond that the oldest are purged permanently and the log says so; deletes are never refused), 2000 activity rows (oldest pruned), 100 distinct participants ever per board, 3 sockets per participant, 16 KB per ws message, 30 drag updates/second per socket (excess dropped). Coordinates and sizes must be finite and within board bounds (zod).
+- **Cloudflare Turnstile** on board creation, reusing Scrum Poker's `lib/turnstile.js` with this app's hostname configured. The privacy page states that Cloudflare processes visitor addresses for bot checks; the app itself still stores none.
 - All user text rendered as text (Konva text / `textContent`), never HTML. The Confluence HTML export escapes all user text.
 
 ### Polish requirements (slick over simple)
@@ -148,8 +153,32 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 - **Resize**: text grows live.
 - **Focus column / Fit**: animated zoom.
 - **Delete / restore**: shrink-fade out, pop in.
-- **Text editing**: the HTML overlay must match the painted note exactly at every zoom so switching between editing and display is invisible.
+- **Text editing**: the HTML overlay sits within 1px of the painted note at 50/100/200% zoom, with no visible reflow on commit.
 - **Reduced motion**: honour `prefers-reduced-motion` (animations become instant).
+
+## Security and consistency rules (agreed with ChatGPT, design-final debate)
+
+**Credentials**
+- Team link secret, facilitator secret and participant tokens are independent 256-bit random values, stored only as SHA-256 hashes; never in snapshots, exports or logs.
+- Secrets travel in the URL **fragment** (`#…`) so they never reach server logs or `Referer`; the client exchanges them for a session on the ws handshake, then strips them with `history.replaceState`. Residual exposure to extensions and pre-replacement history is accepted.
+- Every ws operation is bound to the session's board and participant.
+- HTTP export and delete use a short-lived HMAC-signed token issued over the authenticated ws: bound to board + participant, sent in a header, same-origin + `Origin` checked, 5-minute life for export, single-use for delete, revoked with the session.
+
+**Facilitator authority**
+- **Regenerate facilitator link** is one serialized operation: the requester receives the new secret in the same reply and their session is rebound; every other session created from the old secret ends.
+- **Removing a facilitator always regenerates** the facilitator secret in the same operation, excludes the removed identity, and delivers the new link only to remaining facilitators, whose sessions stay valid.
+- Removing anyone revokes their token hash and closes all their sockets.
+
+**Consistency**
+- Each board has a revision; the server serialises mutations.
+- **Holds** are server-owned leases (~10s, renewed during drag), released on disconnect, never persisted (cleared on restart). Geometry updates without the current hold, or after it lapsed, are rejected.
+- Acquiring a hold and invalidating Tidy-undo happen atomically. Tidy is refused while any hold exists ("N notes being moved"). Undo is valid only at the revision it recorded; any geometry (move, resize) or membership (create, delete, restore) change invalidates it.
+- **Edit leases**: 30s, renewed while typing, saved then released on blur, released on disconnect/expiry. Saves carry the note version; stale saves are rejected and the local draft stays in the editor with "This note changed; copy your text".
+- Tests cover reconnects, duplicate tabs, stale messages, two facilitators racing Tidy/undo/remove, facilitator removal + rotation, expiry, HTTP token revocation, CSV fixtures.
+
+## Gate before planning: Konva spike
+
+A throwaway spike must pass before the canvas approach is committed: latest Chrome, Edge, Firefox, Safari on a mid-range laptop at 1366×768 and 1920×1080, plus iPad Safari for touch; 300 items with 10 simulated remote draggers at ≥55fps during drag; text overlay within 1px at 50/100/200% zoom with IME input; touch resize; ≥12px text at standard Tidy size at Fit-width on 1366px.
 
 ## Where the weight is earned
 
