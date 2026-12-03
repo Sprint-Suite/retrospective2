@@ -20,6 +20,5 @@ vendor
 data
 .vscode
 public/css/instrument-core.css
-public/css/retro.css
 public/js/oscilloscope.js
 public/js/licence-modal.js

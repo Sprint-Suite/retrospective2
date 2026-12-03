@@ -1,0 +1,36 @@
+// Small helpers shared by the splash and the board shell.
+let toastTimer = null;
+
+export function showToast(message) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('is-visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2400);
+}
+
+export async function copyText(text, confirmation) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(confirmation);
+  } catch {
+    showToast('Copy failed. Select the link and copy it by hand.');
+  }
+}
+
+export function formatDate(ms) {
+  return new Date(ms).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}

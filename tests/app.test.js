@@ -21,8 +21,21 @@ test('GET /health returns { ok: true }', async () => {
   assert.deepEqual(res.body, { ok: true });
 });
 
-test('GET / is 404 until the landing page exists', async () => {
+test('GET / serves the splash page', async () => {
   const res = await request(buildApp()).get('/');
+  assert.equal(res.status, 200);
+  assert.match(res.headers['content-type'], /text\/html/);
+  assert.match(res.text, /id="create-form"/);
+});
+
+test('GET /b/:boardId serves the board page', async () => {
+  const res = await request(buildApp()).get('/b/AAAAAAAAAAAAAAAAAAAAAA');
+  assert.equal(res.status, 200);
+  assert.match(res.text, /id="board-title"/);
+});
+
+test('GET /b/:boardId with a malformed id is 404', async () => {
+  const res = await request(buildApp()).get('/b/not..valid');
   assert.equal(res.status, 404);
 });
 

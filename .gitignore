@@ -15,3 +15,5 @@ retros.db-wal
 data/
 tests/e2e/.data/
 coverage/
+test-results/
+playwright-report/
