@@ -1,8 +1,8 @@
 # Handover — Retro Whiteboard rebuild
 
-**Current position (2026-12-03):** Stage 1 (Foundation) is complete on `feat/whiteboard-rebuild`: built, per-task reviewed, whole-branch reviewed, ChatGPT stage review agreed and all fixes landed. Not yet pushed or PR'd.
+**Current position (2026-12-03):** Stage 1 (Foundation) is complete on `feat/whiteboard-rebuild`: built, per-task reviewed, whole-branch reviewed, ChatGPT stage review agreed and all fixes landed. Pushed; PR #5 (Sprint-Suite/retrospective2) open for David to merge.
 
-**Next:** open the Stage 1 PR, then write the Stage 2 plan (Realtime core) against the code as built, and take it through a TagTeam major-refactor debate before building.
+**Next:** once PR #5 merges, write the Stage 2 plan (Realtime core) against the code as built, and take it through a TagTeam major-refactor debate before building.
 
 **Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · roadmap `docs/superpowers/plans/2026-12-03-whiteboard-roadmap.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
