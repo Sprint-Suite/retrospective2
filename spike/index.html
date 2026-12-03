@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konva spike (throwaway)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px system-ui, sans-serif; height: 100vh; display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 240px; }
+  header { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 8px; background: #1f2433; color: #fff; }
+  header button { padding: 6px 10px; border: 0; border-radius: 6px; background: #3a4363; color: #fff; cursor: pointer; }
+  header button.on { background: #e0b12b; color: #111; }
+  #fps { margin-left: auto; font-variant-numeric: tabular-nums; }
+  #board { position: relative; overflow: hidden; background: #eef0f5; touch-action: none; }
+  aside { padding: 10px; border-left: 1px solid #ccd; font-size: 13px; overflow: auto; }
+  textarea.note-editor { position: absolute; border: 0; outline: 2px solid #1f2433; resize: none; background: transparent; padding: 0; margin: 0; overflow: hidden; font-family: system-ui, sans-serif; line-height: 1.25; transform-origin: top left; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Konva spike</strong>
+  <button id="tool-note">🟨 Note</button>
+  <button id="tidy">Tidy</button>
+  <button id="z50">50%</button><button id="z100">100%</button><button id="z200">200%</button>
+  <button id="fit">Fit width</button>
+  <button id="f0">⤢ Keep</button><button id="f1">⤢ Stop</button><button id="f2">⤢ Start</button><button id="f3">⤢ Actions</button>
+  <button id="remote">Remote draggers: off</button>
+  <button id="fill">Fill to 300</button>
+  <span id="fps">– fps</span>
+</header>
+<div id="board"></div>
+<aside>
+  <p><b>Try:</b> Note tool → click to drop. Double-click a note to type (try IME/emoji). Click a note for resize handles. Drag between columns. Scroll wheel scrolls; Shift+wheel pans.</p>
+  <p id="stats"></p>
+</aside>
+<script src="/konva.min.js"></script>
+<script src="/spike.js"></script>
+</body>
+</html>
