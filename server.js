@@ -17,6 +17,7 @@ const { readConfig } = require('./lib/config');
 const { openDb } = require('./lib/db');
 const { createRateLimiter } = require('./lib/rateLimit');
 const { createTurnstileVerifier } = require('./lib/turnstile');
+const { attachWs } = require('./lib/ws/server');
 
 const HOUR_MS = 3600 * 1000;
 const PRUNE_INTERVAL_MS = 60 * 1000;
@@ -32,4 +33,5 @@ const verifyTurnstile = createTurnstileVerifier({
 
 const app = createApp({ logger, db, config, verifyTurnstile, rateLimiter });
 const server = http.createServer(app);
+attachWs(server, { db, logger, config });
 server.listen(config.port, () => logger.info({ port: config.port }, 'retrospective listening'));
