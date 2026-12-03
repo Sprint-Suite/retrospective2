@@ -114,6 +114,7 @@ test('second tab keeps the participant online; closing both broadcasts offline',
   const bobId = tab1.reply.participantId;
   const bobOnline = (msg) => msg.team.find((p) => p.id === bobId).online;
   assert.equal(bobOnline(await watcher.client.next()), true);
+  assert.equal((await watcher.client.next()).type, 'activity');
   const tab2 = await hello(env.url, {
     boardId: board.id,
     participantToken: tab1.reply.participantToken,
@@ -146,7 +147,7 @@ test('message before hello, non-JSON, unknown type and extra keys are bad_messag
   assert.equal((await teamJoin(board)).reply.type, 'welcome');
 });
 
-test('a message after welcome with no route is bad_message', async () => {
+test('a message after welcome that is not a session message is bad_message', async () => {
   const board = makeBoard(env.db, env.clock);
   const { client } = await teamJoin(board);
   client.send({ type: 'hello', boardId: board.id, teamSecret: board.team, name: 'Again' });
@@ -308,14 +309,14 @@ async function logsAfterThrow(error) {
   await env.stop();
   env = await startServer({
     routes: {
-      boom: () => {
+      hold: () => {
         throw error;
       },
     },
   });
   const board = makeBoard(env.db, env.clock);
   const { client } = await teamJoin(board);
-  client.send({ type: 'boom' });
+  client.send({ type: 'hold', itemId: 'A'.repeat(22) });
   assert.equal(await client.closed, 1011);
   return env
     .logs()
@@ -346,7 +347,7 @@ test('a server-initiated close of a silent peer ends within the close timeout', 
   await env.stop();
   env = await startServer({
     routes: {
-      boom: () => {
+      hold: () => {
         throw new Error('x');
       },
     },
@@ -358,7 +359,7 @@ test('a server-initiated close of a silent peer ends within the close timeout', 
     JSON.stringify({ type: 'hello', boardId: board.id, teamSecret: board.team, name: 'Q' }),
   );
   await raw.until('welcome');
-  raw.sendText('{"type":"boom"}');
+  raw.sendText(JSON.stringify({ type: 'hold', itemId: 'A'.repeat(22) }));
   await Promise.race([raw.closed, new Promise((resolve) => setTimeout(resolve, 3000))]);
   assert.equal(raw.socket.destroyed, true);
 });

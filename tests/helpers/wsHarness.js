@@ -90,6 +90,17 @@ async function hello(url, message, options) {
   return { client, reply: await client.next() };
 }
 
+const teamJoin = (url, board, name = 'Bob') =>
+  hello(url, { boardId: board.id, teamSecret: board.team, name });
+
+// Skips messages of other types; resolves with the first of `type`.
+async function nextOfType(client, type) {
+  for (;;) {
+    const msg = await client.next();
+    if (msg.type === type) return msg;
+  }
+}
+
 // A client frame must be masked; a zero mask leaves the payload as-is.
 function maskedTextFrame(text) {
   const payload = Buffer.from(text);
@@ -123,4 +134,13 @@ function rawClient(url, address) {
   return { socket, closed, upgraded, until, sendText, received: () => received };
 }
 
-module.exports = { ORIGIN, startServer, makeBoard, openClient, hello, rawClient };
+module.exports = {
+  ORIGIN,
+  startServer,
+  makeBoard,
+  openClient,
+  hello,
+  teamJoin,
+  nextOfType,
+  rawClient,
+};
