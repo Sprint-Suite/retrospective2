@@ -1,0 +1,97 @@
+// Board state from the welcome snapshot plus server events. Pure: no DOM, no sockets.
+// Values mirror lib/geometry.js and the server's activity cap.
+
+export const BOARD = {
+  width: 1600,
+  maxHeight: 24000,
+  columnWidth: 400,
+  columns: ['keep', 'stop', 'start', 'actions'],
+  standard: { w: 180, h: 130 },
+  min: { w: 90, h: 65 },
+  max: { w: 540, h: 390 },
+};
+const MAX_ACTIVITY = 2000;
+
+const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
+
+// Geometry the server schema accepts; anything outside it closes the socket.
+export function clampGeometry({ x, y, w, h }) {
+  const cw = clamp(Math.round(w), BOARD.min.w, BOARD.max.w);
+  const ch = clamp(Math.round(h), BOARD.min.h, BOARD.max.h);
+  return {
+    x: clamp(Math.round(x), 0, BOARD.width - cw),
+    y: clamp(Math.round(y), 0, BOARD.maxHeight - ch),
+    w: cw,
+    h: ch,
+  };
+}
+
+export function columnOf({ x, w }) {
+  const index = Math.floor((x + w / 2) / BOARD.columnWidth);
+  return BOARD.columns[clamp(index, 0, BOARD.columns.length - 1)];
+}
+
+const byItem = (leases) => Object.fromEntries(leases.map(({ itemId, by }) => [itemId, by]));
+
+function without(map, key) {
+  const rest = { ...map };
+  delete rest[key];
+  return rest;
+}
+
+export function initialState(welcome) {
+  return {
+    me: welcome.participantId,
+    team: welcome.team,
+    revision: welcome.revision,
+    items: Object.fromEntries(welcome.items.map((item) => [item.id, item])),
+    activity: welcome.activity.slice(-MAX_ACTIVITY),
+    holds: byItem(welcome.holds),
+    edits: byItem(welcome.edits),
+    drags: {},
+  };
+}
+
+// Persisted geometry, unless another socket is dragging the item.
+export function displayGeometry(state, itemId) {
+  return state.drags[itemId] ?? state.items[itemId];
+}
+
+const revisionOf = (state, msg) => msg.rev ?? state.revision;
+
+function putItem(state, msg) {
+  const items = { ...state.items, [msg.item.id]: msg.item };
+  return { ...state, items, revision: revisionOf(state, msg) };
+}
+
+const HANDLERS = {
+  item_created: putItem,
+  item_edited: putItem,
+  item_restored: putItem,
+  item_moved: (s, m) => ({ ...putItem(s, m), drags: without(s.drags, m.item.id) }),
+  item_deleted: (s, m) => ({
+    ...s,
+    items: without(s.items, m.itemId),
+    drags: without(s.drags, m.itemId),
+    revision: revisionOf(s, m),
+  }),
+  held: (s, m) => ({ ...s, holds: { ...s.holds, [m.itemId]: m.by } }),
+  released: (s, m) => ({
+    ...s,
+    holds: without(s.holds, m.itemId),
+    drags: without(s.drags, m.itemId),
+  }),
+  editing: (s, m) => ({ ...s, edits: { ...s.edits, [m.itemId]: m.by } }),
+  edit_ended: (s, m) => ({ ...s, edits: without(s.edits, m.itemId) }),
+  dragging: (s, { itemId, x, y, w, h }) => ({
+    ...s,
+    drags: { ...s.drags, [itemId]: { x, y, w, h } },
+  }),
+  activity: (s, m) => ({ ...s, activity: [...s.activity, m.entry].slice(-MAX_ACTIVITY) }),
+  team: (s, m) => ({ ...s, team: m.team }),
+};
+
+export function applyEvent(state, msg) {
+  const handler = Object.hasOwn(HANDLERS, msg.type) ? HANDLERS[msg.type] : null;
+  return handler ? handler(state, msg) : state;
+}
