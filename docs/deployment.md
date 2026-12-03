@@ -100,6 +100,8 @@ sudo systemctl disable --now retro-ws
 
 Use the example service in `deploy/systemd/retrospective.service` as a starting point.
 
+The production env file is intentionally `/var/www/retrospective/.env` (mode 640, owner `root:retrospective`). systemd reads it through `EnvironmentFile`, and `server.js` falls back to the same path.
+
 Before installing the service, confirm the Node path:
 
 ```bash
@@ -127,7 +129,7 @@ curl http://127.0.0.1:3001/health
 Expected response:
 
 ```json
-{"status":"ok","uptimeSeconds":1}
+{"ok":true}
 ```
 
 ## Reverse Proxy
@@ -169,7 +171,7 @@ The old `retros.db` is not used by this app. Backing it up once, keeping it for 
 
 After deployment, test on the live domain:
 
-- `curl https://retro.example.com/health` returns `{"status":"ok",...}`.
+- `curl https://retro.example.com/health` returns `{"ok":true}`.
 - Create a board from the splash page (Turnstile passes) and note the team and facilitator links.
 - Open the team link in a second browser, join with a name, and confirm both appear in presence.
 - Restart the service and confirm the board is still there.
