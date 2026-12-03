@@ -199,6 +199,16 @@ test('release logs moved across columns, resized on size change, nothing in-colu
   assert.equal(getItem(env.db, board.id, item.id).w, 200);
 });
 
+test('a release at the same geometry leaves the revision and activity unchanged', async () => {
+  const { board, a, b } = await room();
+  const item = await created(a, b);
+  await heldBy(a, [b], item.id);
+  const before = { revision: revisionOf(board), rows: rowsOf(board) };
+  a.send({ type: 'release', itemId: item.id, ...GEO });
+  assert.deepEqual(types(await collectUntil(b, 'released')), ['released']);
+  assert.deepEqual({ revision: revisionOf(board), rows: rowsOf(board) }, before);
+});
+
 test('a release whose activity write fails leaves the item and revision untouched', async () => {
   const { board, a, b } = await room();
   const [item] = seedItems(env, board, 1);

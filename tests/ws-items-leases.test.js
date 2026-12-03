@@ -147,10 +147,19 @@ const CROSS_BOARD = [
   { type: 'release', expect: 'gone' },
   { type: 'delete', expect: 'gone' },
   { type: 'restore', expect: 'gone', deleted: true },
+  { type: 'edit_start', expect: 'gone' },
+  { type: 'edit_renew', expect: 'not_editing' },
+  { type: 'edit_save', expect: 'gone', extra: { version: 1, text: 'x' } },
+  { type: 'edit_end', expect: null },
 ];
 
 // Rows sent by a member who is neither author nor facilitator.
-const NOT_AUTHOR = [{ type: 'delete' }, { type: 'restore', deleted: true }];
+const NOT_AUTHOR = [
+  { type: 'delete' },
+  { type: 'restore', deleted: true },
+  { type: 'edit_start' },
+  { type: 'edit_save', extra: { version: 1, text: 'x' } },
+];
 
 async function otherBoard() {
   const board = makeBoard(env.db, env.clock, 'Other');
@@ -158,6 +167,8 @@ async function otherBoard() {
   const [live] = seedItems(env, board, 1, { authorId: x.id });
   const [deleted] = seedItems(env, board, 1, { authorId: x.id, deleted: true });
   await hold(x, [], live.id);
+  x.send({ type: 'edit_start', itemId: live.id });
+  await nextOfType(x, 'editing');
   return { board, x, live, deleted };
 }
 
@@ -178,13 +189,16 @@ test('an item id from another board touches nothing there', async () => {
   const there = await otherBoard();
   for (const row of CROSS_BOARD) {
     const target = row.deleted ? there.deleted : there.live;
-    here.a.send(message(row.type, target.id));
+    here.a.send(message(row.type, target.id, row.extra));
     if (row.expect) assert.deepEqual(await here.a.next(), refused(row.expect, target.id), row.type);
     await sentinel(here, there);
   }
   assert.equal(getItem(env.db, there.board.id, there.live.id).deleted_at, null);
   assert.equal(getItem(env.db, there.board.id, there.live.id).x, GEO.x);
   assert.notEqual(getItem(env.db, there.board.id, there.deleted.id).deleted_at, null);
+  assert.equal(getItem(env.db, there.board.id, there.live.id).text, '');
+  const late = await joinBoard(env, there.board, { name: 'Late' });
+  assert.deepEqual(late.welcome.edits, [{ itemId: there.live.id, by: there.x.id }]);
 });
 
 test('a member who is not the author is refused forbidden', async () => {
@@ -192,9 +206,10 @@ test('a member who is not the author is refused forbidden', async () => {
   const [deleted] = seedItems(env, here.board, 1, { authorId: here.a.id, deleted: true });
   for (const row of NOT_AUTHOR) {
     const target = row.deleted ? deleted : here.item;
-    here.b.send(message(row.type, target.id));
+    here.b.send(message(row.type, target.id, row.extra));
     assert.deepEqual(await here.b.next(), refused('forbidden', target.id), row.type);
   }
   assert.equal(getItem(env.db, here.board.id, here.item.id).deleted_at, null);
   assert.notEqual(getItem(env.db, here.board.id, deleted.id).deleted_at, null);
+  assert.equal(getItem(env.db, here.board.id, here.item.id).text, '');
 });
