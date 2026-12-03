@@ -43,7 +43,7 @@ function build({ verdict = OK, limit = 10 } = {}) {
     verifyTurnstile,
     rateLimiter,
   });
-  return { app, db, calls, logs: () => lines.join('') };
+  return { app, db, calls, rateLimiter, logs: () => lines.join('') };
 }
 
 const post = (app, body = BODY) => request(app).post('/api/boards').send(body);
@@ -151,6 +151,38 @@ test('limits are per X-Real-IP behind loopback', async () => {
   assert.equal((await post(app).set('X-Real-IP', '203.0.113.1')).status, 201);
   assert.equal((await post(app).set('X-Real-IP', '203.0.113.1')).status, 429);
   assert.equal((await post(app).set('X-Real-IP', '203.0.113.2')).status, 201);
+});
+
+test('invalid bodies do not consume limiter keys', async () => {
+  const { app, rateLimiter } = build();
+  await post(app, { ...BODY, extra: 1 });
+  await post(app, { ...BODY, boardName: '' });
+  assert.equal(rateLimiter.size(), 0);
+  await post(app);
+  assert.equal(rateLimiter.size(), 1);
+});
+
+test('IPv6 addresses in one /64 share a creation counter', async () => {
+  const { app } = build({ limit: 1 });
+  const first = await post(app).set('X-Real-IP', '2001:db8:1:2::1');
+  const second = await post(app).set('X-Real-IP', '2001:db8:1:2:ffff::9');
+  const other = await post(app).set('X-Real-IP', '2001:db8:1:3::1');
+  assert.deepEqual([first.status, second.status, other.status], [201, 429, 201]);
+});
+
+test('malformed and oversized bodies get a coded error and are never logged', async () => {
+  const { app, logs } = build();
+  const broken = await request(app)
+    .post('/api/boards')
+    .set('Content-Type', 'application/json')
+    .send('{"boardName":"ZZSecretBoardZZ","yourName":"ZZAliceZZ",');
+  assert.equal(broken.status, 400);
+  assert.deepEqual(broken.body, { error: 'invalid_request' });
+  const big = await post(app, { ...BODY, boardName: 'ZZBigZZ'.repeat(1000) });
+  assert.equal(big.status, 413);
+  assert.deepEqual(big.body, { error: 'too_large' });
+  await new Promise((r) => setImmediate(r));
+  for (const s of ['ZZSecretBoardZZ', 'ZZAliceZZ', 'ZZBigZZ']) assert.ok(!logs().includes(s));
 });
 
 test('GET /api/config returns only the Turnstile site key', async () => {

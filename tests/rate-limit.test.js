@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createRateLimiter } = require('../lib/rateLimit');
-const { clientAddress } = require('../lib/clientAddress');
+const { clientAddress, rateLimitKey } = require('../lib/clientAddress');
 
 function clock(start = 1000) {
   const state = { t: start };
@@ -79,4 +79,15 @@ test('clientAddress ignores X-Real-IP and X-Forwarded-For from other peers', () 
 test('clientAddress ignores a loopback peer X-Forwarded-For and a malformed X-Real-IP', () => {
   assert.equal(clientAddress(req('127.0.0.1', { 'x-forwarded-for': '2.2.2.2' })), '127.0.0.1');
   assert.equal(clientAddress(req('127.0.0.1', { 'x-real-ip': 'not an ip' })), '127.0.0.1');
+});
+
+test('rateLimitKey groups IPv6 by /64 and leaves IPv4 alone', () => {
+  const a = rateLimitKey('2001:db8:1:2:aaaa::1');
+  assert.equal(a, rateLimitKey('2001:db8:1:2:bbbb:cccc:dddd:eeee'));
+  assert.equal(a, rateLimitKey('2001:0db8:0001:0002::'));
+  assert.notEqual(a, rateLimitKey('2001:db8:1:3::1'));
+  assert.equal(rateLimitKey('::1'), rateLimitKey('::2'));
+  assert.equal(rateLimitKey('203.0.113.5'), '203.0.113.5');
+  assert.equal(rateLimitKey('::ffff:203.0.113.5'), '203.0.113.5');
+  assert.equal(rateLimitKey('::ffff:cb00:7105'), '203.0.113.5');
 });
