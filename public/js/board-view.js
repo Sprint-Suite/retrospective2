@@ -6,7 +6,7 @@ const LINK_INVALID = [
   'Check you copied the whole link, or ask your facilitator to send it again.',
 ];
 const ERRORS = {
-  invalid: LINK_INVALID,
+  invalid: ["This link isn't valid, or the board has been deleted.", LINK_INVALID[1]],
   bad_message: LINK_INVALID,
   expired: [
     'This board has expired',
