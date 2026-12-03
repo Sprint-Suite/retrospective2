@@ -1,5 +1,11 @@
 const path = require("path");
-require("dotenv").config({ path: path.join(__dirname, ".env"), quiet: true });
+const os = require("os");
+const fs = require("fs");
+
+// Keep .env outside the repo so repo-wide readers never see it; the in-repo path is the production fallback.
+const homeEnvFile = path.join(os.homedir(), ".config", "retrospective", ".env");
+const envFile = process.env.RETRO_ENV_FILE || (fs.existsSync(homeEnvFile) ? homeEnvFile : path.join(__dirname, ".env"));
+require("dotenv").config({ path: envFile, quiet: true });
 const crypto = require("crypto");
 const http = require("http");
 const express = require("express");
