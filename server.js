@@ -13,7 +13,23 @@ require('dotenv').config({ path: envFile, quiet: true });
 
 const { logger } = require('./lib/logger');
 const { createApp } = require('./lib/app');
+const { readConfig } = require('./lib/config');
+const { openDb } = require('./lib/db');
+const { createRateLimiter } = require('./lib/rateLimit');
+const { createTurnstileVerifier } = require('./lib/turnstile');
 
-const port = Number.parseInt(process.env.PORT || '3001', 10);
-const server = http.createServer(createApp({ logger }));
-server.listen(port, () => logger.info({ port }, 'retrospective listening'));
+const HOUR_MS = 3600 * 1000;
+const PRUNE_INTERVAL_MS = 60 * 1000;
+
+const config = readConfig(process.env);
+const db = openDb(config.dbPath);
+const rateLimiter = createRateLimiter({ limit: config.createLimitPerHour, windowMs: HOUR_MS });
+setInterval(() => rateLimiter.prune(), PRUNE_INTERVAL_MS).unref();
+const verifyTurnstile = createTurnstileVerifier({
+  secret: config.turnstile.secret,
+  expectedHostname: config.turnstile.expectedHostname,
+});
+
+const app = createApp({ logger, db, config, verifyTurnstile, rateLimiter });
+const server = http.createServer(app);
+server.listen(config.port, () => logger.info({ port: config.port }, 'retrospective listening'));
