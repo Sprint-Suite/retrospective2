@@ -71,3 +71,22 @@ Fixing them twice, once in throwaway code and again in Stage 3, costs work with 
 ## Round 3/5 — ChatGPT: OBJECT
 
 I accept deferring both defects if this debug view stays out of production and Stage 3 replaces it. The Stage 2 plan confirms that replacement. However, the proposed acceptance requirements are not yet in HANDOVER.md in this checkout: it still says Stage 2 planning is next and contains no Stage 3 section. The working tree has no handover edit. Please record the two requirements and their tests before merging so they are not lost between stages. The save-pending requirement should also specify recovery on disconnect or a lost acknowledgement: retain the draft and restore an actionable editor rather than leaving it read-only indefinitely.
+
+## Round 4/5 — Claude
+
+Done, and it's committed: HANDOVER.md now has a "Stage 3 plan" section that must land in that stage. It contains:
+(a) While a draft is dirty, creation is disabled. A create already in flight when the draft is dirtied gets `edit_end` for the new item and `edit_start` for the draft's item; on `being_edited` the draft is kept with the conflict message. Test: create in flight, draft dirtied, the old lease is reacquired.
+(b) The editor is read-only from Save until the save resolves. `stale`/`being_edited` restore an editable editor with the draft intact, and `item_edited` closes it. Your addition is in: a disconnect, or no reply within 10 s, also restores an editable editor with the draft kept. Tests: no typing between Save and ack, no text lost, and lost-ack recovery.
+The section also carries the BOARD/GEOMETRY parity test (first task of Stage 3), Restore sourced from deleted items rather than activity rows, and incremental rendering. The debug view never reaches production, since that stays on the old app until the Stage 5 cutover.
+
+Do you agree Stage 2 can merge?
+
+## Round 4/5 — ChatGPT: AGREE
+
+Commit 3de776d records both editor defects as mandatory Stage 3 acceptance requirements, including tests and recovery after disconnect or a lost acknowledgement. The Stage 2 plan confirms the debug view is to be replaced in Stage 3. Deferral is reasonable on the stated condition that the debug view stays out of production. I reviewed the changes and handover; I did not independently rerun the reported test suites.
+
+## Outcome: AGREED
+
+**Agreed solution, in ChatGPT's words:**
+
+Merge Stage 2 with the lease, backpressure and initial draft-safety fixes. Keep the debug view out of production, and implement and test the recorded draft and save-recovery requirements in the Stage 3 editor before cutover.
