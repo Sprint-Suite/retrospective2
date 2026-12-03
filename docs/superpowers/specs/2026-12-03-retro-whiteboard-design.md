@@ -165,6 +165,7 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 **Credentials**
 - Team link secret, facilitator secret and participant tokens are independent 256-bit random values, stored only as SHA-256 hashes; never in snapshots, exports or logs.
 - Secrets travel in the URL **fragment** (`#…`) so they never reach server logs or `Referer`; the client exchanges them for a session on the ws handshake, then strips them with `history.replaceState`. Residual exposure to extensions and pre-replacement history is accepted.
+- The facilitator link carries both the facilitator and team secrets. A facilitator's browser holds both in localStorage until the role ends or the board expires (accepted exposure); members' browsers hold only their participant token.
 - Every ws operation is bound to the session's board and participant.
 - HTTP export and delete use a short-lived HMAC-signed token issued over the authenticated ws: bound to board + participant, sent in a header, same-origin + `Origin` checked, 5-minute life for export, single-use for delete, revoked with the session.
 
@@ -184,7 +185,7 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 
 **Decided by David (2026-12-03): the board canvas is not accessible to keyboard-only or screen-reader users in this version, and the app says so.** The banner, toolbar, Team, Activity, splash, join and export UI are accessible HTML. An accessible list view is a candidate follow-up project.
 
-## Konva spike — passed 2026-12-03
+## Konva spike — passed 2026-12-03 for desktop Chromium/Firefox; Safari, iPad touch and IME outstanding (Stage 3 acceptance gate)
 
 Branch `spike/konva-feasibility` (throwaway, never merged). Measured headless: 60fps Chromium and 58–60fps Firefox with 300 notes + 10 simulated draggers at 1366 and 1920 widths; text overlay within 0.01px at 50/100/200%; standard note text 12.7px at 1366 fit-width. David tested in his own browsers and judged animation, note creation, drag and drop and typing "really good"; per-browser fps figures were not recorded. Safari/iPad deferred.
 
