@@ -12,6 +12,7 @@ const {
   LegacySchemaError,
   CheckpointIncompleteError,
   SchemaTooNewError,
+  MIGRATIONS,
 } = require('../lib/db');
 
 const WBRD = 0x57425244;
@@ -132,4 +133,19 @@ test('openDb refuses to start when the checkpoint is blocked by a reader', () =>
   reader.close();
   writer.close();
   openDb(file).close();
+});
+
+test('a version-1 file keeps its boards and migrates to the current schema', () => {
+  const file = path.join(tempDir('v1-'), 'whiteboard.db');
+  const old = new Database(file);
+  old.pragma('journal_mode = WAL');
+  old.exec(MIGRATIONS[0]);
+  old.pragma('user_version = 1');
+  old.prepare(INSERT_BOARD).run();
+  old.close();
+  const db = openDb(file);
+  assert.equal(db.pragma('user_version', { simple: true }), MIGRATIONS.length);
+  const board = db.prepare("SELECT next_note_no, next_action_no FROM boards WHERE id = 'b'").get();
+  assert.deepEqual(board, { next_note_no: 1, next_action_no: 1 });
+  db.close();
 });

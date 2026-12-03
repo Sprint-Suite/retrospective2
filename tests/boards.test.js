@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { openDb } = require('../lib/db');
+const { openDb, MIGRATIONS } = require('../lib/db');
 const boards = require('../lib/boards');
 
 const HOUR = 3600 * 1000;
@@ -45,7 +45,7 @@ test('secure_delete is on and foreign keys enforced', () => {
   const db = openDb(':memory:');
   assert.equal(db.pragma('secure_delete', { simple: true }), 1);
   assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
-  assert.equal(db.pragma('user_version', { simple: true }), 1);
+  assert.equal(db.pragma('user_version', { simple: true }), MIGRATIONS.length);
 });
 
 test('sweepExpired removes expired and stale empty boards only', () => {

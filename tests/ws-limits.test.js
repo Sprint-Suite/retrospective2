@@ -105,7 +105,7 @@ test('throwing and rejecting routes close only that socket with 1011', async () 
 });
 
 test('a failing sweep is logged and does not throw', async () => {
-  env.db.exec('DROP TABLE participants; DROP TABLE boards;');
+  env.db.exec('DROP TABLE items; DROP TABLE participants; DROP TABLE boards;');
   assert.doesNotThrow(() => env.wsServer.sweep());
   assert.ok(env.logs().includes('sweep_failed'));
 });
