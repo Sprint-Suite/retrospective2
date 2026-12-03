@@ -113,6 +113,25 @@ test('a failing sweep is logged and does not throw', async () => {
   assert.ok(env.logs().includes('sweep_failed'));
 });
 
+test('a failing lease expiry is logged and does not throw', () => {
+  const { clock } = env;
+  Object.defineProperty(clock, 't', {
+    configurable: true,
+    get() {
+      throw new RangeError('clock');
+    },
+  });
+  assert.doesNotThrow(() => env.wsServer.expireLeases());
+  Object.defineProperty(clock, 't', { value: Date.now(), writable: true });
+  const line = JSON.parse(
+    env
+      .logs()
+      .split('\n')
+      .find((l) => l.includes('expire_failed')),
+  );
+  assert.equal(line.err, 'RangeError');
+});
+
 test('the 21st unauthenticated socket from one address is refused', async () => {
   const board = makeBoard(env.db, env.clock);
   const address = '203.0.113.9';
