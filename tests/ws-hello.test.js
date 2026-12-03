@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { addParticipant } = require('../lib/boards');
 const { newSecret, hashSecret } = require('../lib/secrets');
-const { startServer, makeBoard, openClient, hello } = require('./helpers/wsHarness');
+const { startServer, makeBoard, openClient, hello, rawClient } = require('./helpers/wsHarness');
 
 const DAY = 24 * 3600 * 1000;
 
@@ -114,6 +114,7 @@ test('second tab keeps the participant online; closing both broadcasts offline',
   const bobId = tab1.reply.participantId;
   const bobOnline = (msg) => msg.team.find((p) => p.id === bobId).online;
   assert.equal(bobOnline(await watcher.client.next()), true);
+  assert.equal((await watcher.client.next()).type, 'activity');
   const tab2 = await hello(env.url, {
     boardId: board.id,
     participantToken: tab1.reply.participantToken,
@@ -146,7 +147,7 @@ test('message before hello, non-JSON, unknown type and extra keys are bad_messag
   assert.equal((await teamJoin(board)).reply.type, 'welcome');
 });
 
-test('a message after welcome with no route is bad_message', async () => {
+test('a message after welcome that is not a session message is bad_message', async () => {
   const board = makeBoard(env.db, env.clock);
   const { client } = await teamJoin(board);
   client.send({ type: 'hello', boardId: board.id, teamSecret: board.team, name: 'Again' });
@@ -302,4 +303,63 @@ test('logs carry codes and board ids, never names or secrets', async () => {
     assert.equal(logs.includes(s), false);
   }
   assert.ok(logs.includes('invalid'));
+});
+
+async function logsAfterThrow(error) {
+  await env.stop();
+  env = await startServer({
+    routes: {
+      hold: () => {
+        throw error;
+      },
+    },
+  });
+  const board = makeBoard(env.db, env.clock);
+  const { client } = await teamJoin(board);
+  client.send({ type: 'hold', itemId: 'A'.repeat(22) });
+  assert.equal(await client.closed, 1011);
+  return env
+    .logs()
+    .split('\n')
+    .filter(Boolean)
+    .map(JSON.parse)
+    .find((l) => l.code === 'internal');
+}
+
+test('a throwing route logs frames, never the error message', async () => {
+  for (const message of ['SECRET-TEXT', 'line1\nSECRET-TEXT\nline3', 'x\n    at SECRET-TEXT']) {
+    const entry = await logsAfterThrow(new Error(message));
+    assert.match(entry.stack, /\n\s+at /);
+    assert.equal(entry.stack.includes('SECRET-TEXT'), false);
+    assert.equal(entry.err, 'Error');
+  }
+});
+
+test('an error whose stack was overwritten logs no stack', async () => {
+  const error = new Error('SECRET-TEXT');
+  error.stack = 'SECRET-TEXT somewhere';
+  const entry = await logsAfterThrow(error);
+  assert.equal('stack' in entry, false);
+  assert.equal(JSON.stringify(entry).includes('SECRET-TEXT'), false);
+});
+
+test('a server-initiated close of a silent peer ends within the close timeout', async () => {
+  await env.stop();
+  env = await startServer({
+    routes: {
+      hold: () => {
+        throw new Error('x');
+      },
+    },
+  });
+  const board = makeBoard(env.db, env.clock);
+  const raw = rawClient(env.url);
+  await raw.upgraded;
+  raw.sendText(
+    JSON.stringify({ type: 'hello', boardId: board.id, teamSecret: board.team, name: 'Q' }),
+  );
+  await raw.until('welcome');
+  raw.sendText(JSON.stringify({ type: 'hold', itemId: 'A'.repeat(22) }));
+  await Promise.race([raw.closed, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  assert.equal(raw.socket.destroyed, true);
 });

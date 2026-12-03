@@ -34,4 +34,6 @@ const verifyTurnstile = createTurnstileVerifier({
 const app = createApp({ logger, db, config, verifyTurnstile, rateLimiter });
 const server = http.createServer(app);
 attachWs(server, { db, logger, config });
-server.listen(config.port, () => logger.info({ port: config.port }, 'retrospective listening'));
+server.listen(config.port, '127.0.0.1', () =>
+  logger.info({ port: config.port }, 'retrospective listening'),
+);

@@ -47,6 +47,21 @@ test('a failed socket keeps its slot until the transport closes, at most the fal
   assert.equal(gate.size(), 0, 'freed once the fallback destroyed the transport');
 });
 
+test('the failSocket fallback timer does not keep the process alive', (t) => {
+  const timers = [];
+  const realSetTimeout = global.setTimeout;
+  t.mock.method(global, 'setTimeout', (fn, ms) => {
+    const timer = realSetTimeout(fn, ms);
+    timers.push(timer);
+    return timer;
+  });
+  const ws = { OPEN: 1, readyState: 1, send() {}, close() {}, terminate() {} };
+  failSocket(ws, null, 1008);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].hasRef(), false);
+  clearTimeout(timers[0]);
+});
+
 let env;
 const raws = [];
 const rawClient = (...args) => {

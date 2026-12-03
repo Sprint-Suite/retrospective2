@@ -3,10 +3,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { WebSocket: WsClient } = require('ws');
 const { promoteToFacilitator } = require('../lib/boards');
-const { createUnauthGate, createMessageRate } = require('../lib/ws/limits');
-const { ORIGIN, startServer, makeBoard, openClient, hello } = require('./helpers/wsHarness');
+const { LIMITS, createUnauthGate, createMessageRate } = require('../lib/ws/limits');
+const { broadcast } = require('../lib/ws/broadcast');
+const {
+  ORIGIN,
+  startServer,
+  makeBoard,
+  openClient,
+  hello,
+  nextOfType,
+} = require('./helpers/wsHarness');
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const HOLD = { type: 'hold', itemId: 'A'.repeat(22) };
+const EDIT_END = { type: 'edit_end', itemId: 'A'.repeat(22) };
+const DELETE = { type: 'delete', itemId: 'A'.repeat(22) };
 
 test('unauth gate caps per address and globally, and release frees the slot', () => {
   const gate = createUnauthGate({ perAddress: 2, global: 3 });
@@ -46,11 +57,11 @@ test.beforeEach(async () => {
   delivered.length = 0;
   env = await startServer({
     routes: {
-      noop: (session, msg) => delivered.push({ session, msg }),
-      boom: () => {
+      hold: (ctx, conn, msg) => delivered.push({ ctx, conn, msg }),
+      edit_end: () => {
         throw new Error('boom');
       },
-      reject: () => Promise.reject(new Error('rejected')),
+      delete: () => Promise.reject(new Error('rejected')),
     },
   });
 });
@@ -90,13 +101,13 @@ test('a 17 KB message closes the socket and the server still answers hello', asy
 
 test('throwing and rejecting routes close only that socket with 1011', async () => {
   const board = makeBoard(env.db, env.clock);
-  for (const type of ['boom', 'reject']) {
+  for (const message of [EDIT_END, DELETE]) {
     const { client } = await hello(env.url, {
       boardId: board.id,
       teamSecret: board.team,
       name: 'A',
     });
-    client.send({ type });
+    client.send(message);
     assert.equal(await client.closed, 1011);
   }
   const { reply } = await hello(env.url, { boardId: board.id, teamSecret: board.team, name: 'B' });
@@ -105,9 +116,28 @@ test('throwing and rejecting routes close only that socket with 1011', async () 
 });
 
 test('a failing sweep is logged and does not throw', async () => {
-  env.db.exec('DROP TABLE participants; DROP TABLE boards;');
+  env.db.exec('DROP TABLE items; DROP TABLE activity; DROP TABLE participants; DROP TABLE boards;');
   assert.doesNotThrow(() => env.wsServer.sweep());
   assert.ok(env.logs().includes('sweep_failed'));
+});
+
+test('a failing lease expiry is logged and does not throw', () => {
+  const { clock } = env;
+  Object.defineProperty(clock, 't', {
+    configurable: true,
+    get() {
+      throw new RangeError('clock');
+    },
+  });
+  assert.doesNotThrow(() => env.wsServer.expireLeases());
+  Object.defineProperty(clock, 't', { value: Date.now(), writable: true });
+  const line = JSON.parse(
+    env
+      .logs()
+      .split('\n')
+      .find((l) => l.includes('expire_failed')),
+  );
+  assert.equal(line.err, 'RangeError');
 });
 
 test('the 21st unauthenticated socket from one address is refused', async () => {
@@ -129,31 +159,55 @@ test('the 21st unauthenticated socket from one address is refused', async () => 
 test('sustained message excess closes with rate_limited', async () => {
   const board = makeBoard(env.db, env.clock);
   const { client } = await hello(env.url, { boardId: board.id, teamSecret: board.team, name: 'A' });
-  for (let i = 0; i < 60; i += 1) client.send({ type: 'noop' });
+  for (let i = 0; i < 100; i += 1) client.send(HOLD);
   await delay(1100);
-  assert.equal(delivered.length, 49, 'hello used one of the 50');
+  assert.equal(delivered.length, 79, 'hello used one of the 80');
   assert.equal(client.sock.readyState, WsClient.OPEN);
-  for (let i = 0; i < 60; i += 1) client.send({ type: 'noop' });
+  for (let i = 0; i < 100; i += 1) client.send(HOLD);
   assert.deepEqual(await client.next(), { type: 'error', code: 'rate_limited' });
   assert.equal(await client.closed, 1008);
 });
 
-test('routed messages carry a session whose role is read live from the database', async () => {
+test('routes get the context and a connection whose role is read live from the database', async () => {
   const board = makeBoard(env.db, env.clock);
   const { client, reply } = await hello(env.url, {
     boardId: board.id,
     teamSecret: board.team,
     name: 'A',
   });
-  client.send({ type: 'noop', n: 1 });
+  client.send({ ...HOLD, ref: 'r1' });
   await delay(100);
-  const { session, msg } = delivered[0];
-  assert.deepEqual(msg, { type: 'noop', n: 1 });
+  const { ctx, conn, msg } = delivered[0];
+  const { session } = conn;
+  assert.deepEqual(msg, { ...HOLD, ref: 'r1' });
+  assert.equal(ctx.db, env.db);
   assert.equal(session.boardId, board.id);
   assert.equal(session.participantId, reply.participantId);
   assert.equal(session.isFacilitator, false);
   promoteToFacilitator(env.db, reply.participantId);
   assert.equal(session.isFacilitator, true);
+});
+
+test('a socket buffering over 1 MiB is terminated once; a healthy peer keeps receiving', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const join = (name) => hello(env.url, { boardId: board.id, teamSecret: board.team, name });
+  const { client: slow } = await join('Slow');
+  const { client: peer } = await join('Peer');
+  slow.send(HOLD);
+  await delay(100);
+  const { ctx, conn } = delivered[0];
+  Object.defineProperty(conn.ws, 'bufferedAmount', { get: () => LIMITS.maxBufferedBytes + 1 });
+  broadcast(ctx, board.id, { type: 'probe', n: 1 });
+  broadcast(ctx, board.id, { type: 'probe', n: 2 });
+  assert.equal(await slow.closed, 1006);
+  assert.deepEqual(await nextOfType(peer, 'probe'), { type: 'probe', n: 1 });
+  assert.deepEqual(await nextOfType(peer, 'probe'), { type: 'probe', n: 2 });
+  const warnings = env
+    .logs()
+    .split('\n')
+    .filter((l) => l.includes('"code":"slow_consumer"'));
+  assert.equal(warnings.length, 1);
+  assert.equal(JSON.parse(warnings[0]).level, 40);
 });
 
 test('heartbeat terminates a socket that stops answering pings', async () => {

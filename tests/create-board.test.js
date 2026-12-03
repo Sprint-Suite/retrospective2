@@ -207,7 +207,7 @@ test('CSP allows the Turnstile origin for scripts and frames', async () => {
   const csp = (await request(app).get('/health')).headers['content-security-policy'];
   assert.match(csp, /script-src 'self' https:\/\/challenges\.cloudflare\.com/);
   assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com/);
-  assert.ok(csp.includes("connect-src 'self' wss: ws:"));
+  assert.ok(csp.includes("connect-src 'self' wss://sprintretro.uk"));
 });
 
 test('logs contain neither names nor secrets', async () => {

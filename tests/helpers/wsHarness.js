@@ -8,6 +8,7 @@ const { createLogger } = require('../../lib/logger');
 const { createBoard, addParticipant } = require('../../lib/boards');
 const { newSecret, hashSecret } = require('../../lib/secrets');
 const { attachWs } = require('../../lib/ws/server');
+const { createItem, softDelete } = require('../../lib/items');
 
 const ORIGIN = 'https://sprintretro.uk';
 const CONFIG = { publicOrigin: ORIGIN };
@@ -90,6 +91,53 @@ async function hello(url, message, options) {
   return { client, reply: await client.next() };
 }
 
+const teamJoin = (url, board, name = 'Bob') =>
+  hello(url, { boardId: board.id, teamSecret: board.team, name });
+
+// Skips messages of other types; resolves with the first of `type`.
+async function nextOfType(client, type) {
+  for (;;) {
+    const msg = await client.next();
+    if (msg.type === type) return msg;
+  }
+}
+
+// A welcomed client on `board`, with its welcome as `welcome` and participant id as `id`.
+async function joinBoard(env, board, { as = 'member', name = 'Member' } = {}) {
+  const secret =
+    as === 'facilitator' ? { facilitatorSecret: board.facilitator } : { teamSecret: board.team };
+  const { client, reply } = await hello(env.url, { boardId: board.id, name, ...secret });
+  return Object.assign(client, { welcome: reply, id: reply.participantId });
+}
+
+// Every message up to and including the first of `type`.
+async function collectUntil(client, type) {
+  const seen = [];
+  for (;;) {
+    const msg = await client.next();
+    seen.push(msg);
+    if (msg.type === type) return seen;
+  }
+}
+
+// Items written straight to the database; deleted ones get distinct, older deleted_at times.
+function seedItems(env, board, count, { deleted = false, authorId = board.creatorId } = {}) {
+  const geometry = { x: 10, y: 10, w: 180, h: 130 };
+  return env.db.transaction(() =>
+    Array.from({ length: count }, (_, i) => {
+      const item = createItem(env.db, {
+        boardId: board.id,
+        kind: 'note',
+        authorId,
+        geometry,
+        now: env.clock.t,
+      });
+      if (deleted) softDelete(env.db, item, env.clock.t - count + i);
+      return item;
+    }),
+  )();
+}
+
 // A client frame must be masked; a zero mask leaves the payload as-is.
 function maskedTextFrame(text) {
   const payload = Buffer.from(text);
@@ -123,4 +171,16 @@ function rawClient(url, address) {
   return { socket, closed, upgraded, until, sendText, received: () => received };
 }
 
-module.exports = { ORIGIN, startServer, makeBoard, openClient, hello, rawClient };
+module.exports = {
+  ORIGIN,
+  startServer,
+  makeBoard,
+  openClient,
+  hello,
+  teamJoin,
+  nextOfType,
+  joinBoard,
+  collectUntil,
+  seedItems,
+  rawClient,
+};
