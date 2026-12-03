@@ -127,6 +127,34 @@ test('40 drags a second for 3 s, then a release, is accepted', async () => {
   assert.equal(a.sock.readyState, WsClient.OPEN);
 });
 
+test('a hold on a second item releases the first; a repeat hold answers only the sender', async () => {
+  const { board, a, b, item } = await room();
+  const [other] = seedItems(env, board, 1, { authorId: a.id });
+  await hold(a, [b], item.id);
+  a.send({ type: 'hold', itemId: other.id });
+  assert.deepEqual(await b.next(), { type: 'released', itemId: item.id, by: a.id });
+  assert.deepEqual(await b.next(), { type: 'held', itemId: other.id, by: a.id });
+  a.send({ type: 'hold', itemId: other.id, ref: 'again' });
+  assert.deepEqual(await nextOfType(a, 'held'), { type: 'held', itemId: other.id, by: a.id });
+  assert.deepEqual(await a.next(), { type: 'held', itemId: other.id, by: a.id, ref: 'again' });
+  b.send({ type: 'hold', itemId: item.id });
+  assert.deepEqual(await b.next(), { type: 'held', itemId: item.id, by: b.id });
+});
+
+test('300 sequential holds from one socket leave at most one hold', async () => {
+  const { board, a, item } = await room();
+  const ids = [item.id, ...seedItems(env, board, 299).map((i) => i.id)];
+  for (const itemId of ids) {
+    a.send({ type: 'hold', itemId });
+    await delay(15);
+  }
+  const last = ids.at(-1);
+  let msg = await a.next();
+  while (msg.type !== 'held' || msg.itemId !== last) msg = await a.next();
+  const late = await joinBoard(env, board, { name: 'Late' });
+  assert.deepEqual(late.welcome.holds, [{ itemId: last, by: a.id }]);
+});
+
 test('a hold lapses after 10 s and is announced', async () => {
   const { a, b, item } = await room();
   await hold(a, [b], item.id);

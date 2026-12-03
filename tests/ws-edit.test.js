@@ -10,6 +10,7 @@ const {
   joinBoard,
   nextOfType,
   collectUntil,
+  seedItems,
 } = require('./helpers/wsHarness');
 
 const GEO = { x: 10, y: 10, w: 180, h: 130 };
@@ -51,11 +52,15 @@ async function joinFay(board, a, b) {
   return f;
 }
 
-// Proves nothing else was queued for `clients`: each one's next message is this marker.
-async function nothingPending(sender, clients) {
-  sender.send({ type: 'create', kind: 'action', ...GEO });
+// Proves nothing else was queued for `clients`: each one's next message is this marker,
+// a hold on a fresh note, which leaves every edit lease alone.
+async function nothingPending(board, sender, clients) {
+  const [marker] = seedItems(env, board, 1);
+  sender.send({ type: 'hold', itemId: marker.id });
   for (const c of clients)
-    assert.equal((await collectUntil(c, 'activity'))[0].type, 'item_created');
+    assert.deepEqual(await c.next(), { type: 'held', itemId: marker.id, by: sender.id });
+  sender.send({ type: 'release', itemId: marker.id, ...GEO });
+  for (const c of clients) assert.equal((await c.next()).type, 'released');
 }
 
 // Resolves once the server has handled everything `client` sent before it.
@@ -126,7 +131,7 @@ test('a save on an old version is refused stale with the current text and change
   );
   assert.equal(revisionOf(board), before);
   assert.equal(getItem(env.db, board.id, item.id).text, 'first');
-  await nothingPending(a, [b]);
+  await nothingPending(board, a, [b]);
 });
 
 test('a save carrying the pre-delete version after delete and restore is stale', async () => {
@@ -154,7 +159,7 @@ test('a note deleted mid-edit ends the lease; the late save and edit_start are g
   a.send({ type: 'edit_renew', itemId: item.id });
   assert.deepEqual(await nextOfType(a, 'refused'), refused('not_editing', item.id));
   a.send({ type: 'edit_end', itemId: item.id });
-  await nothingPending(a, [a, b]);
+  await nothingPending(board, a, [a, b]);
   assert.equal(getItem(env.db, board.id, item.id).text, '');
 });
 
@@ -171,7 +176,7 @@ test('a lease lapses after 30 s, and the late save with the right version is acc
 });
 
 test('edit_renew and a repeat edit_start keep the lease alive without a broadcast', async () => {
-  const { a, b, item } = await room();
+  const { board, a, b, item } = await room();
   env.clock.t += 20000;
   a.send({ type: 'edit_renew', itemId: item.id });
   await settled(a);
@@ -180,11 +185,31 @@ test('edit_renew and a repeat edit_start keep the lease alive without a broadcas
   assert.deepEqual(await a.next(), { type: 'editing', itemId: item.id, by: a.id, ref: 'again' });
   env.clock.t += 20000;
   env.wsServer.expireLeases();
-  await nothingPending(a, [a, b]);
+  await nothingPending(board, a, [a, b]);
   env.clock.t += 10001;
   env.wsServer.expireLeases();
   const ended = await nextOfType(b, 'edit_ended');
   assert.deepEqual(ended, { type: 'edit_ended', itemId: item.id, by: a.id });
+});
+
+test('edit_start on another note ends the lease on the first', async () => {
+  const { board, a, b, item } = await room();
+  const [other] = seedItems(env, board, 1, { authorId: a.id });
+  a.send({ type: 'edit_start', itemId: other.id });
+  assert.deepEqual(await b.next(), { type: 'edit_ended', itemId: item.id, by: a.id });
+  assert.deepEqual(await b.next(), { type: 'editing', itemId: other.id, by: a.id });
+  const late = await joinBoard(env, board, { name: 'Late' });
+  assert.deepEqual(late.welcome.edits, [{ itemId: other.id, by: a.id }]);
+});
+
+test("a create ends the creator's lease on its previous note", async () => {
+  const { board, a, b, item } = await room();
+  a.send({ type: 'create', kind: 'note', ...GEO });
+  const seen = await collectUntil(b, 'activity');
+  assert.deepEqual(types(seen), ['item_created', 'edit_ended', 'editing', 'activity']);
+  assert.deepEqual(seen[1], { type: 'edit_ended', itemId: item.id, by: a.id });
+  const late = await joinBoard(env, board, { name: 'Late' });
+  assert.deepEqual(late.welcome.edits, [{ itemId: seen[0].item.id, by: a.id }]);
 });
 
 test('edit_end by a socket without the lease does nothing; the holder ends it', async () => {
@@ -193,7 +218,7 @@ test('edit_end by a socket without the lease does nothing; the holder ends it', 
   f.send({ type: 'edit_end', itemId: item.id });
   b.send({ type: 'edit_renew', itemId: item.id });
   assert.deepEqual(await nextOfType(b, 'refused'), refused('not_editing', item.id));
-  await nothingPending(a, [a, f]);
+  await nothingPending(board, a, [a, f]);
   a.send({ type: 'edit_end', itemId: item.id, ref: 'end' });
   assert.deepEqual(await a.next(), { type: 'edit_ended', itemId: item.id, by: a.id, ref: 'end' });
   assert.deepEqual(await f.next(), { type: 'edit_ended', itemId: item.id, by: a.id });

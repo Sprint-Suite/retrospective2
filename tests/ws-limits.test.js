@@ -3,8 +3,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { WebSocket: WsClient } = require('ws');
 const { promoteToFacilitator } = require('../lib/boards');
-const { createUnauthGate, createMessageRate } = require('../lib/ws/limits');
-const { ORIGIN, startServer, makeBoard, openClient, hello } = require('./helpers/wsHarness');
+const { LIMITS, createUnauthGate, createMessageRate } = require('../lib/ws/limits');
+const { broadcast } = require('../lib/ws/broadcast');
+const {
+  ORIGIN,
+  startServer,
+  makeBoard,
+  openClient,
+  hello,
+  nextOfType,
+} = require('./helpers/wsHarness');
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const HOLD = { type: 'hold', itemId: 'A'.repeat(22) };
@@ -178,6 +186,28 @@ test('routes get the context and a connection whose role is read live from the d
   assert.equal(session.isFacilitator, false);
   promoteToFacilitator(env.db, reply.participantId);
   assert.equal(session.isFacilitator, true);
+});
+
+test('a socket buffering over 1 MiB is terminated once; a healthy peer keeps receiving', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const join = (name) => hello(env.url, { boardId: board.id, teamSecret: board.team, name });
+  const { client: slow } = await join('Slow');
+  const { client: peer } = await join('Peer');
+  slow.send(HOLD);
+  await delay(100);
+  const { ctx, conn } = delivered[0];
+  Object.defineProperty(conn.ws, 'bufferedAmount', { get: () => LIMITS.maxBufferedBytes + 1 });
+  broadcast(ctx, board.id, { type: 'probe', n: 1 });
+  broadcast(ctx, board.id, { type: 'probe', n: 2 });
+  assert.equal(await slow.closed, 1006);
+  assert.deepEqual(await nextOfType(peer, 'probe'), { type: 'probe', n: 1 });
+  assert.deepEqual(await nextOfType(peer, 'probe'), { type: 'probe', n: 2 });
+  const warnings = env
+    .logs()
+    .split('\n')
+    .filter((l) => l.includes('"code":"slow_consumer"'));
+  assert.equal(warnings.length, 1);
+  assert.equal(JSON.parse(warnings[0]).level, 40);
 });
 
 test('heartbeat terminates a socket that stops answering pings', async () => {

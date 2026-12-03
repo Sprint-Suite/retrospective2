@@ -1,6 +1,6 @@
 // Text editor panel of the Stage 2 debug view.
 import { el } from './ui.js';
-import { editorEvent, openEditor } from './debug-gesture.js';
+import { editorEvent, editorOpening } from './debug-gesture.js';
 
 // The edit lease lasts 30 s; renewing every 10 s survives a missed beat.
 const RENEW_MS = 10000;
@@ -36,17 +36,19 @@ export class EditorPanel {
   }
 
   show(editor) {
-    const opening = editor !== null && editor.itemId !== this.editor?.itemId;
     this.editor = editor;
     this.root.hidden = editor === null;
-    if (opening) this.textarea.value = editor.draft;
     this.notice.textContent = editor?.notice ?? '';
   }
 
-  // The lease is either already ours (a fresh create) or asked for here.
+  // The lease is either already ours (a fresh create) or asked for here. A refused
+  // open of a fresh create hands its lease straight back.
   open(item, ref, { ask }) {
-    if (ask) this.send([{ type: 'edit_start', itemId: item.id, ref }]);
-    this.show(openEditor(item, ref));
+    const { action, editor } = editorOpening(this.editor, this.textarea.value, item, ref);
+    if (action === 'refuse' && !ask) this.send([{ type: 'edit_end', itemId: item.id }]);
+    if (action !== 'refuse' && ask) this.send([{ type: 'edit_start', itemId: item.id, ref }]);
+    if (action === 'open') this.textarea.value = editor.draft;
+    this.show(editor);
   }
 
   save() {

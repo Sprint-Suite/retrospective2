@@ -247,3 +247,35 @@ test('our own save closes the editor; other refusals show their code', () => {
   assert.equal(gestureMod.editorEvent(editor, theirs), editor);
   assert.equal(gestureMod.editorEvent(null, saved), null);
 });
+
+test('reopening the same note with a dirty draft keeps the draft and its original version', () => {
+  const editor = { ...gestureMod.openEditor(ITEM, 'e1'), draft: 'mine' };
+  const changed = { ...ITEM, text: 'theirs', version: 4 };
+  const out = gestureMod.editorOpening(editor, 'mine', changed, 'e2');
+  assert.equal(out.action, 'keep');
+  assert.deepEqual([out.editor.draft, out.editor.version, out.editor.ref], ['mine', 0, 'e2']);
+});
+
+test('opening another note with a dirty draft is refused and keeps the draft', () => {
+  const editor = gestureMod.openEditor(ITEM, 'e1');
+  const out = gestureMod.editorOpening(editor, 'typed', { ...ITEM, id: 'i2' }, 'e2');
+  assert.equal(out.action, 'refuse');
+  assert.equal(out.editor.itemId, 'i1');
+  assert.equal(out.editor.notice, gestureMod.BUSY_MESSAGE);
+  assert.equal(gestureMod.BUSY_MESSAGE, 'Save or cancel your current note first');
+});
+
+test('a clean draft, or none, opens any note at its latest version', () => {
+  const latest = { ...ITEM, text: 'now', version: 5 };
+  const clean = gestureMod.openEditor(ITEM, 'e1');
+  for (const [editor, text] of [
+    [null, 'leftover'],
+    [clean, ''],
+  ]) {
+    for (const item of [latest, { ...latest, id: 'i2' }]) {
+      const out = gestureMod.editorOpening(editor, text, item, 'e2');
+      assert.equal(out.action, 'open');
+      assert.deepEqual(out.editor, gestureMod.openEditor(item, 'e2'));
+    }
+  }
+});
