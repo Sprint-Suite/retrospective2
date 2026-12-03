@@ -98,3 +98,20 @@ test('verifyToken never throws on malformed input', () => {
     assert.equal(verifyToken(key, input, opts), null);
   }
 });
+
+test('verifyToken rejects non-canonical spellings of a valid mac', () => {
+  const token = signToken(key, claims);
+  const [payload, mac] = token.split('.');
+  const variants = [`${mac}=`, `${mac}==`, `${mac.slice(0, 10)}!${mac.slice(10)}`, ` ${mac}`];
+  for (const variant of variants) {
+    assert.equal(verifyToken(key, `${payload}.${variant}`, opts), null, variant);
+  }
+});
+
+test('verifyToken without an options object returns null', () => {
+  assert.equal(verifyToken(key, signToken(key, claims)), null);
+});
+
+test('verifyToken rejects a null exp', () => {
+  assert.equal(verifyToken(key, signToken(key, { ...claims, exp: null }), opts), null);
+});

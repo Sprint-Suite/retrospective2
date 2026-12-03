@@ -215,6 +215,16 @@ test('an invalid token with a valid facilitator secret is invalid and creates no
   assert.equal(countParticipants(), before);
 });
 
+test('the team secret in the facilitator field is invalid and creates nobody', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const before = countParticipants();
+  await expectRefusal(
+    hello(env.url, { boardId: board.id, facilitatorSecret: board.team, name: 'Eve' }),
+    'invalid',
+  );
+  assert.equal(countParticipants(), before);
+});
+
 test('facilitator secret without a token creates a new facilitator', async () => {
   const board = makeBoard(env.db, env.clock);
   const { reply } = await hello(env.url, {
