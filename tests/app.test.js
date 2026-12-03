@@ -5,6 +5,7 @@ const request = require('supertest');
 const { Writable } = require('node:stream');
 const { createLogger } = require('../lib/logger.js');
 const { createApp } = require('../lib/app.js');
+const { wsOrigin } = require('../lib/config.js');
 
 function buildApp() {
   const sink = new Writable({
@@ -12,7 +13,10 @@ function buildApp() {
       cb();
     },
   });
-  return createApp({ logger: createLogger({ stream: sink }) });
+  return createApp({
+    logger: createLogger({ stream: sink }),
+    config: { publicOrigin: 'https://sprintretro.uk' },
+  });
 }
 
 test('GET /health returns { ok: true }', async () => {
@@ -49,6 +53,12 @@ test('every response carries a Content-Security-Policy with ws connect-src', asy
   for (const url of ['/health', '/', '/robots.txt']) {
     const res = await request(app).get(url);
     const csp = res.headers['content-security-policy'] || '';
-    assert.ok(csp.includes("connect-src 'self' wss: ws:"), `${url}: ${csp}`);
+    assert.ok(csp.includes("connect-src 'self' wss://sprintretro.uk"), `${url}: ${csp}`);
+    assert.equal(/\bwss?:(?!\/\/)/.test(csp), false, `${url}: scheme-only ws source in ${csp}`);
   }
+});
+
+test('wsOrigin maps http(s) origins to ws(s)', () => {
+  assert.equal(wsOrigin('https://sprintretro.uk'), 'wss://sprintretro.uk');
+  assert.equal(wsOrigin('http://localhost:3001'), 'ws://localhost:3001');
 });

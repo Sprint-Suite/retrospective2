@@ -8,7 +8,7 @@ const { makeSecurityHeaders, DEFAULT_CSP } = require('../middleware/securityHead
 
 function buildApp() {
   const app = express();
-  const csp = DEFAULT_CSP.replace("connect-src 'self'", "connect-src 'self' wss: ws:");
+  const csp = DEFAULT_CSP.replace("connect-src 'self'", "connect-src 'self' wss://sprintretro.uk");
   app.use(makeSecurityHeaders({ contentSecurityPolicy: csp }));
   app.get('/test', (_req, res) => res.json({ ok: true }));
   return app;
@@ -66,8 +66,8 @@ test('security headers — CSP script-src does NOT contain unsafe-inline', async
   );
 });
 
-test('security headers — CSP connect-src includes wss:', async () => {
+test('security headers — CSP connect-src names the ws origin', async () => {
   const res = await request(buildApp()).get('/test');
   const csp = res.headers['content-security-policy'] || '';
-  assert.ok(csp.includes('wss:'), `CSP connect-src should include wss:, got: ${csp}`);
+  assert.ok(csp.includes('wss://sprintretro.uk'), `got: ${csp}`);
 });
