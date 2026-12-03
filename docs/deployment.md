@@ -76,17 +76,42 @@ RETRO_TOKEN_KEY=<64-hex-characters>
 TURNSTILE_SITE_KEY=<site-key>
 TURNSTILE_SECRET_KEY=<secret-key>
 TURNSTILE_EXPECTED_HOSTNAME=retro.example.com
+WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db
 ```
 
-With `NODE_ENV=production` the app refuses to start if `RETRO_TOKEN_KEY`, `TURNSTILE_*` or `PUBLIC_ORIGIN` is missing. The unit sets `WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db`. The old `retros.db` is not read or written by this app.
+With `NODE_ENV=production` the app refuses to start if `RETRO_TOKEN_KEY`, `TURNSTILE_*` or `PUBLIC_ORIGIN` is missing. `WHITEBOARD_DB_PATH` is set both here and in the unit, so the service and the maintenance commands open the same file; without it both fall back to `data/whiteboard.db` inside the checkout. The old `retros.db` is not read or written by this app.
 
-Create the schema:
+The app creates and migrates the database itself when it starts.
+
+## Database Maintenance
+
+Run maintenance as the service user with the env file loaded, so the command opens the same file with the same ownership as the service:
 
 ```bash
-WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db node scripts/db-maintenance.js migrate
+sudo -u retrospective bash -c 'cd /var/www/retrospective && set -a && . ./.env && set +a && node scripts/db-maintenance.js sweep'
 ```
 
-Other maintenance commands: `sweep` removes expired boards, `vacuum` compacts the file.
+`sweep` removes expired boards and `vacuum` compacts the file.
+
+## Unclassified Database
+
+The app opens a database file only if its header carries the whiteboard `application_id` (`0x57425244`, "WBRD"), or if the file does not exist yet. Anything else (the old `retros.db`, another SQLite file, a pre-merge development database, or a database that crashed during its very first start before its first checkpoint) is refused with `LegacySchemaError`, and the app does not modify it.
+
+To recover, inspect a **copy**, never the original:
+
+```bash
+cp /var/lib/retrospective/whiteboard.db /tmp/whiteboard-inspect.db
+sqlite3 /tmp/whiteboard-inspect.db 'PRAGMA application_id;'
+```
+
+Then **move** the database and its `-wal` and `-shm` files aside together (never delete them), and restart the service, which creates a fresh database:
+
+```bash
+sudo mkdir /var/lib/retrospective/unclassified
+sudo mv /var/lib/retrospective/whiteboard.db* /var/lib/retrospective/unclassified/
+```
+
+`CheckpointIncompleteError` at startup means another process (for example a `sqlite3` shell or a maintenance command) holds the database open. Close it and restart the service.
 
 ## Obsolete Services
 
@@ -186,7 +211,6 @@ git fetch origin
 git checkout main
 git pull --ff-only
 npm ci --omit=dev
-node scripts/db-maintenance.js migrate
 sudo systemctl restart retrospective
 curl http://127.0.0.1:3001/health
 ```

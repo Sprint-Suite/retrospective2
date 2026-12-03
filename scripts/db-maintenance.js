@@ -1,6 +1,7 @@
 'use strict';
 
 const { openDb } = require('../lib/db');
+const { resolveDbPath } = require('../lib/config');
 const { sweepExpired } = require('../lib/boards');
 
 const COMMANDS = {
@@ -19,7 +20,7 @@ function main(argv, env) {
     console.error(`unknown command "${argv[0] ?? ''}"; use migrate, sweep or vacuum`);
     return 1;
   }
-  const db = openDb(env.WHITEBOARD_DB_PATH || 'data/whiteboard.db');
+  const db = openDb(resolveDbPath(env));
   try {
     console.log(run(db));
   } finally {
@@ -30,4 +31,4 @@ function main(argv, env) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2), process.env);
 
-module.exports = { main };
+module.exports = { main, dbPath: resolveDbPath };

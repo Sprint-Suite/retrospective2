@@ -883,6 +883,9 @@ baked into `breathing-waves.js`. Handover doc:
 ### Verified
 - See `.superpowers/sdd/2026-12-03-whiteboard-stage1-foundation/task-8-report.md` for verify, e2e, audit and db-maintenance output.
 
+### Pre-merge databases
+- The whiteboard database is now identified by `application_id` WBRD, set by migration 1 (amended in place; Stage 1 was never released). Any pre-merge dev `data/whiteboard.db*` lacks it and is refused untouched: move the file and its `-wal`/`-shm` aside (do not delete), per "Unclassified Database" in `docs/deployment.md`.
+
 ### Next
 - Controller: TagTeam security review of Stage 1, then the Stage 1 PR.
 - Stage 2 onward: notes, voting, timer, actions.
