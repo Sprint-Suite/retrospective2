@@ -57,11 +57,23 @@ function applyView() {
   }
   stage.batchDraw();
   updateStats();
+  if (window.slider) slider.value = String(view.zoom);
 }
 function computeFit() {
   stage.size({ width: container.clientWidth, height: container.clientHeight });
   const minScale = MIN_PX_FONT / BASE_FONT;
   view.fitScale = Math.max(stage.width() / BOARD_W, minScale);
+}
+const ZMIN = 0.5, ZMAX = 3;
+function zoomAt(z, px = stage.width() / 2, py = stage.height() / 2) {
+  z = Math.min(ZMAX, Math.max(ZMIN, z));
+  const bx = (px + view.x) / scale();
+  const by = (py + view.y) / scale();
+  view.zoom = z;
+  view.x = bx * scale() - px;
+  view.y = by * scale() - py;
+  applyView();
+  slider.value = String(z);
 }
 function animateView(target) {
   if (REDUCED) {
@@ -83,6 +95,10 @@ container.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
+    if (e.ctrlKey) {
+      const b = container.getBoundingClientRect();
+      return zoomAt(view.zoom * Math.exp(-e.deltaY * 0.002), e.clientX - b.left, e.clientY - b.top);
+    }
     if (e.shiftKey) view.x += e.deltaY;
     else view.y += e.deltaY;
     applyView();
@@ -168,6 +184,23 @@ function select(note) {
   notesLayer.batchDraw();
 }
 stage.on("click tap", (e) => { if (e.target === stage) select(null); });
+let pan = null;
+stage.on("mousedown touchstart", (e) => {
+  if (ghost || e.target !== stage) return;
+  const p = stage.getPointerPosition();
+  pan = { px: p.x, py: p.y, vx: view.x, vy: view.y };
+  container.style.cursor = "grabbing";
+});
+stage.on("mousemove touchmove", () => {
+  if (!pan) return;
+  const p = stage.getPointerPosition();
+  view.x = pan.vx - (p.x - pan.px);
+  view.y = pan.vy - (p.y - pan.py);
+  applyView();
+});
+window.addEventListener("mouseup", () => { pan = null; container.style.cursor = "grab"; });
+window.addEventListener("touchend", () => { pan = null; });
+container.style.cursor = "grab";
 tr.on("transform", () => {
   const g = tr.nodes()[0];
   const note = selected;
@@ -336,7 +369,7 @@ new Konva.Animation(() => {
 document.getElementById("remote").onclick = (e) => {
   remoteOn = !remoteOn;
   if (remoteOn) startRemote(); else stopRemote();
-  e.currentTarget.textContent = `Remote draggers: ${remoteOn ? "on" : "off"}`;
+  e.currentTarget.textContent = remoteOn ? "Stop simulated draggers" : "Start 10 simulated draggers";
 };
 
 // ---------- fill ----------
@@ -356,18 +389,25 @@ function fill(count) {
 document.getElementById("fill").onclick = () => { fill(300); updateStats(); };
 
 // ---------- zoom buttons ----------
-const setZoom = (z) => animateView({ zoom: z });
+const setZoom = (z) => { zoomAt(z); };
+const slider = document.getElementById("zoom");
+window.slider = slider;
+slider.addEventListener("input", () => zoomAt(parseFloat(slider.value)));
 document.getElementById("z50").onclick = () => setZoom(0.5);
 document.getElementById("z100").onclick = () => setZoom(1);
 document.getElementById("z200").onclick = () => setZoom(2);
 document.getElementById("fit").onclick = () => animateView({ zoom: 1, x: 0 });
 [0, 1, 2, 3].forEach((c) => {
   document.getElementById(`f${c}`).onclick = () => {
-    const z = stage.width() / COL_W / view.fitScale;
-    animateView({ zoom: z, x: c * COL_W * view.fitScale * z, y: 0 });
+    const margin = 120;
+    const z = stage.width() / (COL_W + 2 * margin) / view.fitScale;
+    animateView({ zoom: z, x: (c * COL_W - margin) * view.fitScale * z, y: 0 });
   };
 });
 document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && (e.key === "=" || e.key === "+")) { e.preventDefault(); return zoomAt(view.zoom * 1.2); }
+  if (e.ctrlKey && e.key === "-") { e.preventDefault(); return zoomAt(view.zoom / 1.2); }
+  if (e.ctrlKey && e.key === "0") { e.preventDefault(); return animateView({ zoom: 1, x: 0 }); }
   if (e.key === "Escape" && document.activeElement.tagName !== "TEXTAREA") animateView({ zoom: 1, x: 0 });
 });
 
