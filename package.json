@@ -5,14 +5,10 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/theme-drift.test.js tests/theme-contrast.test.js tests/db-schema.test.js tests/upgrade-auth.test.js tests/company-access.test.js tests/return-to-suite.test.js tests/pino-logger.test.js tests/pino-request-logger.test.js tests/pino-error-handler.test.js tests/validate.test.js tests/ws-validation.test.js tests/api-schemas.test.js tests/security-headers.test.js tests/robots.test.js",
-    "test:e2e": "playwright test",
-    "db:migrate": "node scripts/db-maintenance.js migrate",
-    "db:retention": "node scripts/db-maintenance.js retention",
-    "db:vacuum": "node scripts/db-maintenance.js vacuum"
+    "test": "node --test tests/",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@suite/auth-client": "file:../suite/shared/auth-client",
     "better-sqlite3": "^12.6.2",
     "dotenv": "^17.2.4",
     "express": "^4.19.2",

@@ -90,3 +90,25 @@ test("never logs response headers (Set-Cookie stays private)", async () => {
   assert.ok(rec);
   assert.equal(rec.res.statusCode, 200);
 });
+
+test("logs the route pattern, never the query string or a hostile request id", async () => {
+  const cap = capture();
+  const logger = createLogger({ level: "info", stream: cap.stream });
+  const app = express();
+  app.use(makeRequestLogger(logger));
+  app.get("/b/:id", (req, res) => res.json({ ok: true }));
+  const res = await request(app).get("/b/abc?x=SECRETVALUE").set("X-Request-Id", "<script>");
+  await tick();
+  assert.ok(!cap.text().includes("SECRETVALUE"));
+  assert.ok(!cap.text().includes("<script>"));
+  assert.notEqual(res.headers["x-request-id"], "<script>");
+  assert.ok(cap.records().some((r) => r.req && r.req.url === "/b/:id"));
+});
+
+test("unmatched requests log the path without the query string", async () => {
+  const { app, cap } = buildApp();
+  await request(app).get("/nowhere?x=SECRETVALUE");
+  await tick();
+  assert.ok(!cap.text().includes("SECRETVALUE"));
+  assert.ok(cap.records().some((r) => r.req && r.req.url === "/nowhere"));
+});
