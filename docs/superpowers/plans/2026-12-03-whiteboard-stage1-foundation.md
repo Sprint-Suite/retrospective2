@@ -17,7 +17,7 @@
 - Board name 1–60 chars; participant name 1–30 chars (trimmed, my call); ≤30 people connected per board; ≤100 distinct participants ever per board; ≤3 sockets per participant; ws message ≤16 KB.
 - Secrets: team secret, facilitator secret, participant token = 32 random bytes, base64url; stored only as SHA-256 hex; never logged, never in responses other than the one that issues them.
 - Secrets travel only in URL fragments or ws message bodies — never in a URL path or query string. Team link `/b/<id>#t=<team>`; facilitator link `/b/<id>#f=<facilitator>&t=<team>` (holding the facilitator link already means full control, so carrying the team secret adds no exposure).
-- Browser storage: `retro.token.<id>` = participant token (everyone); `retro.facil.<id>` = `{ teamSecret, facilitatorSecret, expiresAt }` (facilitators only). Loss of facilitator role clears only `retro.facil.<id>`; `invalid`/`expired`/board deleted clear both; every page load purges entries past `expiresAt`.
+- Browser storage: `retro.token.<id>` = participant token (everyone); `retro.facil.<id>` = `{ teamSecret, facilitatorSecret, expiresAt }` (facilitators only); `retro.board.<id>` = `{ name, expiresAt, createdAt }` (no secrets). Loss of facilitator role clears only `retro.facil.<id>`; `invalid`/`expired`/board deleted clear all three; every page load purges entries past `expiresAt`.
 - Database: new file via `WHITEBOARD_DB_PATH` (default `data/whiteboard.db`); `RETRO_DB_PATH` and the old `retros.db` are never read or written.
 - Board creation: Turnstile (fail closed) + ≤10 creations per address per hour, held in memory; `trust proxy` = `loopback`.
 - Client address = `req.socket.remoteAddress`; only when that is loopback (nginx) use `X-Real-IP`. Never read `X-Forwarded-For`.

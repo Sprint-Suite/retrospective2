@@ -5,23 +5,21 @@ This guide covers a simple production deployment for the Retrospective app on a 
 ## Readiness Checklist
 
 - Merge the accepted feature branch into `main`.
-- Push `main` to the production GitHub repository.
-- Make the GitHub repository private before adding live configuration or deployment access.
-- Create the production `.env` from `.env.example`.
-- Use a non-default `RETRO_ADMIN_KEY`.
-- Generate a long `RETRO_AUTH_SECRET` and keep it private.
-- Set `RETRO_ALLOWED_ORIGINS` to the final HTTPS domain.
-- Store `RETRO_DB_PATH` outside the Git checkout.
-- Run migrations on the live database.
-- Run the app under `systemd` or another process manager.
-- Put Nginx or Apache in front of the Node process with HTTPS and WebSocket proxy support.
+- Create the production env file from `.env.example` (never commit it).
+- Generate `RETRO_TOKEN_KEY` with `openssl rand -hex 32` and keep it private.
+- Set `PUBLIC_ORIGIN` to the final HTTPS origin and the real `TURNSTILE_*` site key, secret and expected hostname.
+- Store the database under `/var/lib/retrospective/`, outside the Git checkout.
+- Run the app under `systemd` with the unit in `deploy/systemd/`.
+- Put Nginx in front of the Node process with HTTPS and WebSocket proxying on `/ws`.
 - Block direct public access to the Node port at the firewall.
-- Configure regular SQLite backups.
+- Do not add board data to routine backups (see Backups).
 - Smoke-test the live domain before sharing it with users.
+
+The app has no accounts and no suite login. Boards are reached through secret links.
 
 ## Server Setup
 
-Install Node.js, Git, and Nginx on the live server. The exact package commands depend on the Linux distribution, but the target runtime is:
+Install Node.js 20, Git, and Nginx on the live server:
 
 ```bash
 node --version
@@ -47,7 +45,7 @@ git checkout main
 npm ci --omit=dev
 ```
 
-Create the database directory:
+Create the database directory. The service needs the whole directory writable because SQLite writes `-wal` and `-shm` files beside the database:
 
 ```bash
 sudo mkdir -p /var/lib/retrospective
@@ -62,21 +60,40 @@ sudo chown root:retrospective .env
 sudo chmod 640 .env
 ```
 
-Edit `.env` and set the live values:
+Generate the token key and put it in the env file as `RETRO_TOKEN_KEY`:
+
+```bash
+openssl rand -hex 32
+```
+
+Edit the env file and set the live values:
 
 ```env
 NODE_ENV=production
 PORT=3001
-RETRO_AUTH_SECRET=<long-random-secret>
-RETRO_ADMIN_KEY=<5-lowercase-letters-or-digits>
-RETRO_ALLOWED_ORIGINS=https://retro.example.com
-RETRO_DB_PATH=/var/lib/retrospective/retros.db
+PUBLIC_ORIGIN=https://retro.example.com
+RETRO_TOKEN_KEY=<64-hex-characters>
+TURNSTILE_SITE_KEY=<site-key>
+TURNSTILE_SECRET_KEY=<secret-key>
+TURNSTILE_EXPECTED_HOSTNAME=retro.example.com
 ```
 
-Run the database migration:
+With `NODE_ENV=production` the app refuses to start if `RETRO_TOKEN_KEY`, `TURNSTILE_*` or `PUBLIC_ORIGIN` is missing. The unit sets `WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db`. The old `retros.db` is not read or written by this app.
+
+Create the schema:
 
 ```bash
-npm run db:migrate
+WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db node scripts/db-maintenance.js migrate
+```
+
+Other maintenance commands: `sweep` removes expired boards, `vacuum` compacts the file.
+
+## Obsolete Services
+
+`retro-ws.service` (the separate WebSocket process) is obsolete: WebSocket now runs inside the main process at `/ws`. If it is installed, disable it:
+
+```bash
+sudo systemctl disable --now retro-ws
 ```
 
 ## Process Manager
@@ -126,11 +143,11 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-The Nginx config must forward WebSocket upgrade headers. Without that, the live board will load but realtime updates and the timer will fail.
+The `/ws` location must forward the WebSocket upgrade headers; without them the board loads but never goes live. Nginx must also set `X-Real-IP $remote_addr`: the app trusts `X-Real-IP` only when the connection comes from loopback and never reads `X-Forwarded-For`.
 
 ## HTTPS
 
-Use a valid TLS certificate before setting `RETRO_ALLOWED_ORIGINS` to the final domain. With Certbot, the command usually looks like:
+Use a valid TLS certificate before setting `PUBLIC_ORIGIN` to the final domain. With Certbot, the command usually looks like:
 
 ```bash
 sudo certbot --nginx -d retro.example.com
@@ -144,28 +161,18 @@ curl https://retro.example.com/health
 
 ## Backups
 
-Back up the SQLite database file configured by `RETRO_DB_PATH`. A simple safe backup command is:
+Board data is excluded from routine backups: boards are short-lived (14 days) and a backup would outlive the deletion promised to users. Do not schedule `.backup` copies of `whiteboard.db`, and exclude `/var/lib/retrospective/` from file-level backups.
 
-```bash
-sqlite3 /var/lib/retrospective/retros.db ".backup '/var/backups/retrospective/retros-$(date +%F-%H%M%S).db'"
-```
-
-Schedule this through cron or a managed backup system. Keep at least one off-server backup.
+The old `retros.db` is not used by this app. Backing it up once, keeping it for 30 days and then destroying it is a Stage 5 cutover item.
 
 ## Smoke Test
 
-After deployment, test these workflows on the live domain:
+After deployment, test on the live domain:
 
-- Login as facilitator and create a team.
-- Copy the generated team key.
-- Create a retrospective.
-- Join as a participant using the team key.
-- Add Start, Stop, and Continue notes.
-- Vote on a card.
-- Set and start the timer.
-- Create an action from a card.
-- Open Actions Report and save action owner, due date, and notes.
-- Login as admin and confirm the Teams view loads.
+- `curl https://retro.example.com/health` returns `{"status":"ok",...}`.
+- Create a board from the splash page (Turnstile passes) and note the team and facilitator links.
+- Open the team link in a second browser, join with a name, and confirm both appear in presence.
+- Restart the service and confirm the board is still there.
 
 ## Release Updates
 
@@ -177,7 +184,7 @@ git fetch origin
 git checkout main
 git pull --ff-only
 npm ci --omit=dev
-npm run db:migrate
+node scripts/db-maintenance.js migrate
 sudo systemctl restart retrospective
 curl http://127.0.0.1:3001/health
 ```
