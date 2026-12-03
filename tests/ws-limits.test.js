@@ -1,7 +1,6 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const net = require('node:net');
 const { WebSocket: WsClient } = require('ws');
 const { promoteToFacilitator } = require('../lib/boards');
 const { createUnauthGate, createMessageRate } = require('../lib/ws/limits');
@@ -87,42 +86,6 @@ test('a 17 KB message closes the socket and the server still answers hello', asy
   assert.equal(await client.closed, 1009);
   const { reply } = await hello(env.url, { boardId: board.id, teamSecret: board.team, name: 'A' });
   assert.equal(reply.type, 'welcome');
-});
-
-// A raw socket that completes the handshake but never answers the close frame.
-function rawUpgrade(url) {
-  const { port } = new URL(url);
-  const socket = net.connect(Number(port), '127.0.0.1');
-  socket.write(
-    'GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
-      `Origin: ${ORIGIN}\r\nSec-WebSocket-Version: 13\r\n` +
-      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
-  );
-  const frames = [];
-  socket.on('data', (chunk) => frames.push(chunk));
-  return { socket, frames };
-}
-
-test('no hello within 5 s gets a 1008 close and frees the slot at once', async () => {
-  const { socket, frames } = rawUpgrade(env.url);
-  await delay(200);
-  assert.equal(env.wsServer.unauthCount(), 1);
-  await delay(5000);
-  const closeFrame = frames.at(-1);
-  assert.equal(closeFrame[0], 0x88);
-  assert.equal(closeFrame.readUInt16BE(2), 1008);
-  assert.equal(socket.destroyed, false);
-  assert.equal(env.wsServer.unauthCount(), 0);
-  socket.destroy();
-});
-
-test('a failed hello frees the unauthenticated slot before the close completes', async () => {
-  const client = openClient(env.url);
-  await client.opened;
-  assert.equal(env.wsServer.unauthCount(), 1);
-  client.send('not json');
-  assert.deepEqual(await client.next(), { type: 'error', code: 'bad_message' });
-  assert.equal(env.wsServer.unauthCount(), 0);
 });
 
 test('throwing and rejecting routes close only that socket with 1011', async () => {

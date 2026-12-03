@@ -1,5 +1,6 @@
 'use strict';
 const http = require('node:http');
+const net = require('node:net');
 const { Writable } = require('node:stream');
 const { WebSocket: WsClient } = require('ws');
 const { openDb } = require('../../lib/db');
@@ -89,4 +90,37 @@ async function hello(url, message, options) {
   return { client, reply: await client.next() };
 }
 
-module.exports = { ORIGIN, startServer, makeBoard, openClient, hello };
+// A client frame must be masked; a zero mask leaves the payload as-is.
+function maskedTextFrame(text) {
+  const payload = Buffer.from(text);
+  return Buffer.concat([Buffer.from([0x81, 0x80 | payload.length, 0, 0, 0, 0]), payload]);
+}
+
+// A raw socket that completes the handshake but never answers a close frame.
+function rawClient(url, address) {
+  const { port } = new URL(url);
+  const socket = net.connect(Number(port), '127.0.0.1');
+  const realIp = address ? `X-Real-IP: ${address}\r\n` : '';
+  socket.write(
+    'GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+      `Origin: ${ORIGIN}\r\n${realIp}Sec-WebSocket-Version: 13\r\n` +
+      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+  );
+  let received = Buffer.alloc(0);
+  const waiters = [];
+  socket.on('data', (chunk) => {
+    received = Buffer.concat([received, chunk]);
+    waiters.splice(0).forEach((check) => check());
+  });
+  const closed = new Promise((resolve) => socket.once('close', resolve));
+  const until = (needle) =>
+    new Promise((resolve) => {
+      const check = () => (received.includes(needle) ? resolve() : waiters.push(check));
+      check();
+    });
+  const upgraded = until('\r\n\r\n').then(() => received.toString().split('\r\n')[0]);
+  const sendText = (text) => socket.write(maskedTextFrame(text));
+  return { socket, closed, upgraded, until, sendText, received: () => received };
+}
+
+module.exports = { ORIGIN, startServer, makeBoard, openClient, hello, rawClient };
