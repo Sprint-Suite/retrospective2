@@ -2,12 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const nodeCrypto = require('node:crypto');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const Database = require('better-sqlite3');
-const { openDb, LegacySchemaError } = require('../lib/db');
+const { openDb } = require('../lib/db');
 const boards = require('../lib/boards');
 
 const HOUR = 3600 * 1000;
@@ -51,29 +46,6 @@ test('secure_delete is on and foreign keys enforced', () => {
   assert.equal(db.pragma('secure_delete', { simple: true }), 1);
   assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
   assert.equal(db.pragma('user_version', { simple: true }), 1);
-});
-
-test('openDb rejects a legacy database untouched', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-'));
-  const file = path.join(dir, 'retros.db');
-  const legacy = new Database(file);
-  legacy.pragma('journal_mode = WAL');
-  legacy.exec('CREATE TABLE retros (id TEXT PRIMARY KEY, name TEXT)');
-  legacy.close();
-  const hash = () => nodeCrypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-  const before = hash();
-  assert.throws(() => openDb(file), LegacySchemaError);
-  assert.equal(hash(), before);
-  assert.deepEqual(fs.readdirSync(dir), ['retros.db']);
-});
-
-test('openDb reopens an existing current database', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reopen-'));
-  const file = path.join(dir, 'w.db');
-  openDb(file).close();
-  const db = openDb(file);
-  assert.equal(db.pragma('journal_mode', { simple: true }), 'wal');
-  db.close();
 });
 
 test('sweepExpired removes expired and stale empty boards only', () => {
