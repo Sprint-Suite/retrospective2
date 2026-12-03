@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { openDb, MIGRATIONS } = require('../lib/db');
 const boards = require('../lib/boards');
+const items = require('../lib/items');
+const activity = require('../lib/activity');
 
 const HOUR = 3600 * 1000;
 const NOW = 1_800_000_000_000;
@@ -113,4 +115,22 @@ test('bumpCounter increments per day and name', () => {
     { day: '2026-12-03', value: 2 },
     { day: '2026-12-04', value: 1 },
   ]);
+});
+
+test('sweepExpired removes participants, items and activity of an expired board', () => {
+  const db = openDb(':memory:');
+  const id = newBoard(db, NOW - 15 * 24 * HOUR).id;
+  const p = join(db, id, 1);
+  const item = items.createItem(db, {
+    boardId: id,
+    kind: 'note',
+    authorId: p.id,
+    geometry: { x: 0, y: 0, w: 180, h: 130 },
+    now: NOW,
+  });
+  activity.logActivity(db, { boardId: id, actorId: p.id, kind: 'created', item, now: NOW });
+  assert.deepEqual(boards.sweepExpired(db, NOW), [id]);
+  for (const table of ['participants', 'items', 'activity']) {
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+  }
 });
