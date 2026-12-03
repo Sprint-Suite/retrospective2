@@ -162,6 +162,23 @@ test('the 31st concurrently connected participant is refused as full', async () 
   await expectRefusal(teamJoin(board, 'Late'), 'full');
 });
 
+test('facilitators are admitted past the online cap; members are not', async () => {
+  const board = makeBoard(env.db, env.clock);
+  for (let i = 0; i < 30; i += 1) await teamJoin(board, `P${i}`);
+  const viaSecret = await hello(env.url, {
+    boardId: board.id,
+    facilitatorSecret: board.facilitator,
+    name: 'Co-host',
+  });
+  assert.equal(viaSecret.reply.type, 'welcome');
+  const viaToken = await hello(env.url, {
+    boardId: board.id,
+    participantToken: board.creatorToken,
+  });
+  assert.equal(viaToken.reply.type, 'welcome');
+  await expectRefusal(teamJoin(board, 'Late'), 'full');
+});
+
 test('the 101st participant ever is refused as full', async () => {
   const board = makeBoard(env.db, env.clock);
   for (let i = 0; i < 99; i += 1) {
