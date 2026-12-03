@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Sprintretro</title>
+    <script type="module" src="/js/board-shell.js"></script>
+    <link rel="stylesheet" href="/css/instrument-core.css" />
+    <link rel="stylesheet" href="/css/board.css" />
+  </head>
+
+  <body class="ins shell" data-app="retro">
+    <header class="sh-topbar">
+      <a class="lp-brand" href="/"
+        ><span class="lp-brand__mark" aria-hidden="true">◆</span> Sprintretro</a
+      >
+      <span id="connection-status" class="sh-status" data-status="connecting" role="status"
+        >Connecting…</span
+      >
+    </header>
+
+    <main class="sh-main">
+      <section id="connecting" class="sh-centre" aria-live="polite">
+        <span class="sh-spinner" aria-hidden="true"></span>
+        <p>Connecting to the board…</p>
+      </section>
+
+      <section id="name-prompt" class="sh-centre" aria-labelledby="join-title" hidden>
+        <div class="lp-panel sh-card">
+          <h1 id="join-title">Join the board</h1>
+          <p class="sh-sub">Tell your team who you are. Your name shows beside your notes.</p>
+          <p id="join-as-facilitator" class="sh-tag" hidden>You're joining as a facilitator.</p>
+          <form id="name-form" class="lp-form" novalidate>
+            <div class="lp-field">
+              <label for="join-name">Your name</label>
+              <input
+                type="text"
+                id="join-name"
+                placeholder="Your name"
+                autocomplete="name"
+                maxlength="30"
+                required
+              />
+            </div>
+            <button class="lp-btn-primary" type="submit">
+              Join board
+              <svg class="lp-icon lp-icon--arrow" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section id="error-view" class="sh-centre" aria-labelledby="error-title" hidden>
+        <div class="lp-panel sh-card">
+          <h1 id="error-title">Something went wrong</h1>
+          <p id="error-detail" class="sh-sub"></p>
+          <a class="lp-btn-outline" href="/">Start a new board</a>
+        </div>
+      </section>
+
+      <div id="board-view" class="sh-board" hidden>
+        <section class="sh-banner" aria-labelledby="board-title">
+          <div>
+            <h1 id="board-title"></h1>
+            <p id="board-expiry" class="sh-sub"></p>
+          </div>
+          <div id="facilitator-actions" class="sh-actions" hidden>
+            <button id="invite-button" class="lp-btn-outline" type="button">Invite</button>
+            <button id="copy-facilitator-button" class="lp-btn-outline" type="button">
+              Copy facilitator link
+            </button>
+          </div>
+        </section>
+        <div class="sh-grid">
+          <section class="sh-canvas" aria-label="Board">
+            <p>Notes will appear here.</p>
+          </section>
+          <aside class="sh-team" aria-labelledby="team-title">
+            <div class="sh-team__head">
+              <h2 id="team-title">Team</h2>
+              <span id="team-count" class="sh-count"></span>
+            </div>
+            <ul id="team-list" class="sh-team__list"></ul>
+          </aside>
+        </div>
+      </div>
+    </main>
+
+    <footer class="sh-footer">
+      <a href="https://sprintsuite.uk/license" data-licence-modal>License Terms</a>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/js/licence-modal.js"></script>
+  </body>
+</html>

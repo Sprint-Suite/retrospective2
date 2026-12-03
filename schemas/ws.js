@@ -1,62 +1,32 @@
-// schemas/ws.js — WebSocket inbound message validation. CommonJS.
-// validateMessage(type, payload) -> { ok: true, data } | { ok: false, error }
-const { z } = require("zod");
+'use strict';
+const { z } = require('zod');
 
-const COLUMN = z.enum(["well", "improve", "continue", "action"]);
-const ID_RE = /^[a-zA-Z0-9._:-]+$/;
-const idField = z.string().min(1).max(160).regex(ID_RE);
-const trim = (v) => (typeof v === "string" ? v.trim() : v);
+const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
-// All schemas use .passthrough() so that the `type` field (and any other
-// fields read by downstream handlers) are preserved in the parsed output.
-const SCHEMAS = {
-  // hello — no payload fields required beyond type
-  hello: z.object({}).passthrough(),
-
-  // timer — action is mandatory; minutes is optional (required by set/start sub-actions but
-  // checked at the business-logic layer after validation passes the shape check)
-  timer: z.object({
-    action: z.enum(["set", "start", "stop", "reset"]),
-    minutes: z.number().finite().optional()
-  }).passthrough(),
-
-  // addCard — column + text required; details optional
-  addCard: z.object({
-    column: COLUMN,
-    text: z.preprocess(trim, z.string().min(1).max(500)),
-    details: z.preprocess(trim, z.string().max(2000)).optional().default("")
-  }).passthrough(),
-
-  // voteCard — cardId required
-  voteCard: z.object({
-    cardId: idField
-  }).passthrough(),
-
-  // moveCard — cardId + targetColumn required; beforeCardId optional (null allowed)
-  moveCard: z.object({
-    cardId: idField,
-    targetColumn: COLUMN,
-    beforeCardId: z.union([idField, z.null()]).optional().default(null)
-  }).passthrough(),
-
-  // createAction — cardId required; remaining fields are optional
-  createAction: z.object({
-    cardId: idField,
-    title: z.preprocess(trim, z.string().max(500)).optional().default(""),
-    owner: z.preprocess(trim, z.string().max(80)).optional().default(""),
-    dueDate: z.preprocess(
-      (v) => (v === undefined || v === null || v === "" ? "" : v),
-      z.union([z.literal(""), z.string().max(10).regex(/^\d{4}-\d{2}-\d{2}$/)])
-    ).optional().default(""),
-    notes: z.preprocess(trim, z.string().max(4000)).optional().default("")
-  }).passthrough()
-};
-
-function validateMessage(type, payload) {
-  const schema = SCHEMAS[type];
-  if (!schema) return { ok: false, error: new Error("unknown_message_type") };
-  const r = schema.safeParse(payload);
-  return r.success ? { ok: true, data: r.data } : { ok: false, error: r.error };
+// Which credential set a hello carries; null when the combination is not allowed.
+function helloKind(m) {
+  if (m.teamSecret !== undefined) {
+    const ok = m.name !== undefined && m.facilitatorSecret === undefined;
+    return ok && m.participantToken === undefined ? 'member' : null;
+  }
+  if (m.facilitatorSecret !== undefined) {
+    return m.name !== undefined || m.participantToken !== undefined ? 'facilitator' : null;
+  }
+  return m.participantToken !== undefined && m.name === undefined ? 'rejoin' : null;
 }
 
-module.exports = { validateMessage, SCHEMAS };
+const helloSchema = z
+  .object({
+    type: z.literal('hello'),
+    boardId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    participantToken: secret.optional(),
+    teamSecret: secret.optional(),
+    facilitatorSecret: secret.optional(),
+    name: z.string().trim().min(1).max(30).optional(),
+  })
+  .strict()
+  .refine((m) => helloKind(m) !== null);
+
+const firstMessageSchema = z.discriminatedUnion('type', [helloSchema]);
+
+module.exports = { firstMessageSchema, helloKind };

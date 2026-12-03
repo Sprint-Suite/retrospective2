@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Free Retrospective Board, No Sign-Up | Sprintretro</title>
+    <meta
+      name="description"
+      content="A free online retrospective whiteboard for Scrum teams. No sign-up. Create a board, share one link and reflect together in real time."
+    />
+    <link rel="stylesheet" href="/css/instrument-core.css" />
+    <link rel="stylesheet" href="/css/board.css" />
+  </head>
+
+  <body class="ins landing" data-app="retro">
+    <header class="lp-header">
+      <div class="lp-wrap lp-header__inner">
+        <span class="lp-brand"
+          ><span class="lp-brand__mark" aria-hidden="true">◆</span> Sprintretro</span
+        >
+        <a class="lp-header__suite" href="https://sprintsuite.uk/">part of Sprint Suite</a>
+      </div>
+    </header>
+
+    <main class="lp-wrap">
+      <div class="lp-hero">
+        <section class="lp-intro" aria-labelledby="splash-title">
+          <h1 id="splash-title">
+            <span class="lp-eyebrow">Free retrospective board</span>
+            <span>Look back together.</span>
+            <span>Move forward better.</span>
+          </h1>
+          <p class="lp-lede">A shared whiteboard for sprint retros. No sign-up, no install.</p>
+          <ul class="lp-facts">
+            <li>
+              <svg class="lp-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+                <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+              </svg>
+              Share one link with your team
+            </li>
+            <li>
+              <svg class="lp-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M12 7.5V12l3 2" />
+              </svg>
+              Boards are deleted after 14 days
+            </li>
+          </ul>
+          <div class="lp-notes" aria-hidden="true">
+            <div class="lp-col">
+              <span class="lp-col__title">Keep doing</span>
+              <span class="lp-note lp-note--a"></span>
+              <span class="lp-note lp-note--b"></span>
+            </div>
+            <div class="lp-col">
+              <span class="lp-col__title">Stop doing</span>
+              <span class="lp-note lp-note--c"></span>
+            </div>
+            <div class="lp-col">
+              <span class="lp-col__title">Start doing</span>
+              <span class="lp-note lp-note--d"></span>
+              <span class="lp-note lp-note--e"></span>
+            </div>
+          </div>
+        </section>
+
+        <div class="lp-side">
+          <section id="create-panel" class="lp-panel" aria-labelledby="create-title">
+            <h2 id="create-title">Start a board</h2>
+            <form id="create-form" class="lp-form" novalidate aria-describedby="create-error">
+              <div class="lp-field">
+                <label for="board-name">Board name</label>
+                <input
+                  type="text"
+                  id="board-name"
+                  placeholder="Sprint 42 retro"
+                  autocomplete="off"
+                  maxlength="60"
+                  required
+                />
+              </div>
+              <div class="lp-field">
+                <label for="your-name">Your name</label>
+                <input
+                  type="text"
+                  id="your-name"
+                  placeholder="Your name"
+                  autocomplete="name"
+                  maxlength="30"
+                  required
+                />
+              </div>
+              <div id="turnstile-widget" class="lp-turnstile"></div>
+              <button id="create-button" class="lp-btn-primary" type="submit" disabled>
+                <span id="create-label">Create board</span>
+                <svg class="lp-icon lp-icon--arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </button>
+              <p id="create-error" class="lp-error" role="alert" hidden></p>
+            </form>
+          </section>
+
+          <section
+            id="created-panel"
+            class="lp-panel lp-panel--created"
+            aria-labelledby="created-title"
+            hidden
+          >
+            <span class="lp-badge">Board ready</span>
+            <h2 id="created-title" tabindex="-1">Your board is ready</h2>
+            <div class="lp-link">
+              <label for="team-link">Team link</label>
+              <p class="lp-link__hint">Share this with everyone joining the retro.</p>
+              <div class="lp-link__row">
+                <input id="team-link" type="text" readonly />
+                <button id="copy-team-link" class="lp-btn-outline" type="button">Copy</button>
+              </div>
+            </div>
+            <div class="lp-link lp-link--private">
+              <label for="facilitator-link">Facilitator link</label>
+              <p class="lp-link__hint">Gives full control of the board, so keep this private.</p>
+              <div class="lp-link__row">
+                <input id="facilitator-link" type="text" readonly />
+                <button id="copy-facilitator-link" class="lp-btn-outline" type="button">
+                  Copy
+                </button>
+              </div>
+            </div>
+            <a id="open-board" class="lp-btn-primary" href="/">
+              Open board
+              <svg class="lp-icon lp-icon--arrow" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </a>
+          </section>
+
+          <section id="your-boards" class="lp-boards" aria-labelledby="your-boards-title" hidden>
+            <h2 id="your-boards-title">Your boards</h2>
+            <ul id="your-boards-list" class="lp-boards__list"></ul>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="lp-wrap">
+      <div class="lp-footer">
+        <p>This page uses Cloudflare Turnstile to check you're human.</p>
+        <nav aria-label="Legal">
+          <a href="https://sprintsuite.uk/license" data-licence-modal>License Terms</a>
+        </nav>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/js/splash.js"></script>
+    <script type="module" src="/js/licence-modal.js"></script>
+  </body>
+</html>

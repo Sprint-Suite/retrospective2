@@ -1,11 +1,13 @@
 [Unit]
-Description=Retrospective app
+Description=Retrospective whiteboard
 After=network.target
 
 [Service]
 Type=simple
 WorkingDirectory=/var/www/retrospective
 EnvironmentFile=/var/www/retrospective/.env
+Environment=NODE_ENV=production
+Environment=WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=5
@@ -14,7 +16,7 @@ Group=retrospective
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ReadWritePaths=/var/lib/retrospective
+ReadWritePaths=/var/lib/retrospective/
 
 [Install]
 WantedBy=multi-user.target

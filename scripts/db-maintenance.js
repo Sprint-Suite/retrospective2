@@ -1,56 +1,34 @@
-const path = require("path");
-const {
-  openDatabase,
-  ensureSchema,
-  applyRetention
-} = require("../db");
+'use strict';
 
-const command = process.argv[2] || "migrate";
-const dbFile = process.env.RETRO_DB_PATH || path.join(__dirname, "..", "retros.db");
+const { openDb } = require('../lib/db');
+const { resolveDbPath } = require('../lib/config');
+const { sweepExpired } = require('../lib/boards');
 
-function exitWithError(message, err) {
-  if (message) {
-    console.error(message);
+const COMMANDS = {
+  migrate: () => 'migrated',
+  sweep: (db) => `swept ${sweepExpired(db, Date.now()).length} boards`,
+  vacuum: (db) => {
+    db.exec('VACUUM');
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    return 'vacuumed';
+  },
+};
+
+function main(argv, env) {
+  const run = COMMANDS[argv[0]];
+  if (!run) {
+    console.error(`unknown command "${argv[0] ?? ''}"; use migrate, sweep or vacuum`);
+    return 1;
   }
-  if (err) {
-    console.error(err.message || err);
-  }
-  process.exit(1);
-}
-
-const db = openDatabase(dbFile);
-
-if (command === "migrate") {
-  ensureSchema(db, (err) => {
-    if (err) {
-      exitWithError("Failed to run migrations.", err);
-      return;
-    }
-    console.log("Database migrations complete.");
-    process.exit(0);
-  });
-} else if (command === "retention") {
-  const days = Number.parseInt(process.env.RETRO_RETENTION_DAYS || process.argv[3], 10);
-  if (!Number.isFinite(days) || days <= 0) {
-    exitWithError("Provide RETRO_RETENTION_DAYS or a positive day count.");
-    return;
-  }
-  applyRetention(db, days, (err) => {
-    if (err) {
-      exitWithError("Failed to apply retention.", err);
-      return;
-    }
-    console.log(`Retention applied for retros closed more than ${days} days ago.`);
-    process.exit(0);
-  });
-} else if (command === "vacuum") {
+  const db = openDb(resolveDbPath(env));
   try {
-    db.exec("VACUUM");
-    console.log("Database vacuum complete.");
-    process.exit(0);
-  } catch (err) {
-    exitWithError("Failed to vacuum database.", err);
+    console.log(run(db));
+  } finally {
+    db.close();
   }
-} else {
-  exitWithError("Unknown command. Use: migrate, retention, or vacuum.");
+  return 0;
 }
+
+if (require.main === module) process.exitCode = main(process.argv.slice(2), process.env);
+
+module.exports = { main, dbPath: resolveDbPath };

@@ -871,3 +871,22 @@ baked into `breathing-waves.js`. Handover doc:
 - After merge, prod-pull on the IONOS box per `docs/deployment.md`.
 - Scrum Poker rollout (the third app in the breathing-waves trio) is
   still outstanding — same handover doc, palette `poker`.
+
+## 2026-12-03 — whiteboard Stage 1 foundation (feat/whiteboard-rebuild)
+
+### Changed
+- Replaced the suite-login lobby app with a no-account whiteboard: splash (`/`), board shell (`/b/:boardId`), `POST /api/boards` with Turnstile and a per-address rate limit, `/api/config`, `/health`.
+- WebSocket at `/ws` (hello, join, team presence), board and participant secrets stored only as SHA-256 hashes, expiry enforced on admission, per message, at startup and every 15 minutes.
+- New SQLite file via `WHITEBOARD_DB_PATH`; `scripts/db-maintenance.js` (migrate/sweep/vacuum). The old `retros.db` is not read.
+- Deploy files: systemd unit (no HUB vars, `/var/lib/retrospective/` writable), Nginx `/ws` upgrade and `X-Real-IP`; `docs/deployment.md` and README rewritten; board data excluded from routine backups.
+
+### Verified
+- See `.superpowers/sdd/2026-12-03-whiteboard-stage1-foundation/task-8-report.md` for verify, e2e, audit and db-maintenance output.
+
+### Pre-merge databases
+- The whiteboard database is now identified by `application_id` WBRD, set by migration 1 (amended in place; Stage 1 was never released). Any pre-merge dev `data/whiteboard.db*` lacks it and is refused untouched: move the file and its `-wal`/`-shm` aside (do not delete), per "Unclassified Database" in `docs/deployment.md`.
+
+### Next
+- Controller: TagTeam security review of Stage 1, then the Stage 1 PR.
+- Stage 2 onward: notes, voting, timer, actions.
+- Stage 5 cutover: back up old `retros.db` once, keep 30 days, destroy; disable `retro-ws.service` on the server.
