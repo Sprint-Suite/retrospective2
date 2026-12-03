@@ -57,6 +57,7 @@ test('openDb rejects a legacy database untouched', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-'));
   const file = path.join(dir, 'retros.db');
   const legacy = new Database(file);
+  legacy.pragma('journal_mode = WAL');
   legacy.exec('CREATE TABLE retros (id TEXT PRIMARY KEY, name TEXT)');
   legacy.close();
   const hash = () => nodeCrypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
