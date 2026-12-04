@@ -31,6 +31,7 @@ function paint(core) {
 
 function jump(core, view) {
   cancelAnimationFrame(core.frame);
+  core.animating = false;
   core.view = clampView(view, sizeOf(core.container), core.boardHeight);
   paint(core);
 }
@@ -42,6 +43,7 @@ function animate(core, target) {
     return;
   }
   cancelAnimationFrame(core.frame);
+  core.animating = true;
   const from = core.view;
   const start = performance.now();
   const step = (now) => {
@@ -49,7 +51,8 @@ function animate(core, target) {
     const eased = easeOutCubic(k);
     const view = { ...from };
     for (const axis of AXES) view[axis] = from[axis] + (goal[axis] - from[axis]) * eased;
-    core.view = clampView(view, sizeOf(core.container), core.boardHeight);
+    core.view = clampView(k >= 1 ? goal : view, sizeOf(core.container), core.boardHeight);
+    core.animating = k < 1;
     paint(core);
     if (k < 1) core.frame = requestAnimationFrame(step);
   };
@@ -90,7 +93,16 @@ function makeCore(container) {
   const layers = Object.fromEntries(LAYER_NAMES.map((name) => [name, new Konva.Layer({ name })]));
   stage.add(...Object.values(layers));
   const view = { fit: fitScale(size.width), zoom: 1, x: 0, y: 0 };
-  return { container, stage, layers, view, listeners: [], boardHeight: MIN_BOARD_H, frame: 0 };
+  return {
+    container,
+    stage,
+    layers,
+    view,
+    listeners: [],
+    boardHeight: MIN_BOARD_H,
+    frame: 0,
+    animating: false,
+  };
 }
 
 export function createStage(container) {
@@ -106,9 +118,11 @@ export function createStage(container) {
     boardHeight: () => core.boardHeight,
     setView: (view, { animate: animated = false } = {}) =>
       animated ? animate(core, view) : jump(core, view),
+    // A running animation clamps against the new height on its next frame.
     setBoardHeight: (height) => {
+      if (height === core.boardHeight) return;
       core.boardHeight = height;
-      jump(core, core.view);
+      if (!core.animating) jump(core, core.view);
     },
     boardPoint: (event) => {
       const rect = container.getBoundingClientRect();

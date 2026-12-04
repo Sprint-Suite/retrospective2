@@ -15,6 +15,8 @@ const fontsReady = () =>
 
 function resizeBoard() {
   const height = boardHeight(Object.values(session.state.items));
+  if (height === board.height) return;
+  board.height = height;
   board.stage.setBoardHeight(height);
   board.columns.setHeight(height);
 }
@@ -29,7 +31,7 @@ function build() {
     });
   };
   const columns = drawColumns(stage.layers.bg, { onFocus: focus });
-  board = { stage, columns };
+  board = { stage, columns, height: null };
   wireToolbar(stage, container);
   window.retroBoard = {
     view() {

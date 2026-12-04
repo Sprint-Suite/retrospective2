@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { createBoard } = require('./helpers/boards');
+const { createBoard, joinWithName, teamMember } = require('./helpers/boards');
 
 const view = (page) => page.evaluate(() => window.retroBoard.view());
 
@@ -69,4 +69,28 @@ test('dragging empty board pans it', async ({ page }) => {
   const after = await view(page);
   expect(after.x).toBeGreaterThan(before.x);
   expect(after.y).toBeGreaterThan(before.y);
+});
+
+test('a message arriving mid-animation does not stop the view reaching its target', async ({
+  page,
+  browser,
+}) => {
+  const links = await createBoard(page, { boardName: 'Canvas animation', yourName: 'David' });
+  await page.getByRole('link', { name: 'Open board' }).click();
+  await page.waitForFunction(() => window.retroBoard !== undefined);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:10Z'));
+  await page.keyboard.press('Control+0');
+  await page.clock.runFor(100);
+
+  const context = await browser.newContext();
+  const guest = await context.newPage();
+  await joinWithName(guest, links.teamLink, 'Alex');
+  await expect(teamMember(page, 'Alex')).toBeVisible();
+
+  await page.clock.runFor(500);
+  expect(await view(page)).toMatchObject({ zoom: 1, x: 0 });
+  await context.close();
 });
