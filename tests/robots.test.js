@@ -30,3 +30,12 @@ test('GET /robots.txt allows all crawlers', async () => {
   assert.match(res.text, /User-agent:\s*\*/);
   assert.match(res.text, /Allow:\s*\//);
 });
+
+test('robots.txt points crawlers at a sitemap that is served and lists the home page', async () => {
+  const robots = await request(buildApp()).get('/robots.txt');
+  const sitemapPath = new URL(robots.text.match(/Sitemap:\s*(\S+)/)[1]).pathname;
+  const res = await request(buildApp()).get(sitemapPath);
+  assert.equal(res.status, 200);
+  assert.match(res.type, /xml/);
+  assert.match(res.text, /<loc>https:\/\/sprintretro\.uk\/<\/loc>/);
+});
