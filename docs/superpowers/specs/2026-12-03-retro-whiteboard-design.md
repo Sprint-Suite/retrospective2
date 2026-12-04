@@ -181,7 +181,7 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 **Consistency**
 - Each board has a revision; the server serialises mutations.
 - **Holds** are server-owned leases (~10s, renewed during drag), released on disconnect, never persisted (cleared on restart). Geometry updates without the current hold, or after it lapsed, are rejected.
-- Acquiring a hold and invalidating Tidy-undo happen atomically. Tidy is refused while any hold exists ("N notes being moved"). Undo is valid only at the revision it recorded; any geometry (move, resize) or membership (create, delete, restore) change invalidates it.
+- Acquiring a hold and invalidating Tidy-undo happen atomically. Tidy is refused while any hold exists ("N notes being moved"). Undo stays valid until the first geometry (hold, move, resize) or membership (create, delete, restore) change, which clears it in the same handler; text edits do not invalidate it (they bump the board revision, so the revision is not the test).
 - **Edit leases**: 30s, renewed while typing, saved then released on blur, released on disconnect/expiry. Saves carry the note version; stale saves are rejected and the local draft stays in the editor with "This note changed; copy your text".
 - Tests cover reconnects, duplicate tabs, stale messages, two facilitators racing Tidy/undo/remove, facilitator removal + rotation, expiry, HTTP token revocation, CSV fixtures.
 
