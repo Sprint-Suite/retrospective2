@@ -76,3 +76,26 @@ test('Delete on the keyboard removes the selected note', async ({ page }) => {
   await expect.poll(() => probe(page, 'rect', REF)).toBeNull();
   await expect(page.locator('.act-deleted')).toContainText('#1');
 });
+
+test('an unrelated event keeps both lists scrolled and the Restore button in place', async ({
+  page,
+}) => {
+  const links = await createBoard(page, { boardName: 'Panel scroll', yourName: 'Ann' });
+  await openBoard(page);
+  const cat = await joinByLink(links.teamLink, 'Cat');
+  opened.push(() => cat.close());
+  for (let i = 0; i < 15; i += 1) {
+    const item = await cat.create({ ...NOTE, y: 100 + i * 20 });
+    await cat.request({ type: 'delete', itemId: item.id }, 'item_deleted');
+  }
+  const lists = page.locator('#activity-panel .act-list');
+  await expect(page.locator('.act-deleted .act-row')).toHaveCount(15);
+  await lists.evaluateAll((uls) => uls.forEach((ul) => (ul.scrollTop = 120)));
+  const button = await page.locator('.act-deleted .act-restore').nth(5).elementHandle();
+  await cat.create({ ...NOTE, x: 40 });
+  await expect(page.locator('#activity-panel')).toContainText('Cat added #16');
+  const tops = await lists.evaluateAll((uls) => uls.map((ul) => ul.scrollTop));
+  expect(tops[0]).toBeGreaterThanOrEqual(120);
+  expect(tops[1]).toBe(120);
+  expect(await button.evaluate((node) => node.isConnected)).toBe(true);
+});

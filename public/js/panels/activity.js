@@ -68,27 +68,59 @@ function row(state, entry, onRestore) {
   return item;
 }
 
-function deletedSection(state, onRestore) {
-  const items = restoreList(state);
-  const section = el('div', 'act-deleted');
-  section.append(el('h3', 'act-heading', `Deleted notes (${items.length})`));
-  const list = el('ul', 'act-list');
-  for (const item of items) {
-    const line = el('li', 'act-row');
-    line.append(el('span', 'act-text', deletedLabel(item)), restoreButton(onRestore, item.id));
-    list.append(line);
-  }
-  section.append(list);
-  return section;
+function deletedRow(item, onRestore) {
+  const line = el('li', 'act-row');
+  line.append(el('span', 'act-text', deletedLabel(item)), restoreButton(onRestore, item.id));
+  return line;
 }
 
+function buildPanel(root) {
+  const activity = el('ul', 'act-list');
+  const heading = el('h3', 'act-heading');
+  const deleted = el('ul', 'act-list');
+  const section = el('div', 'act-deleted');
+  section.append(heading, deleted);
+  root.replaceChildren(el('summary', 'act-summary', 'Activity'), activity, section);
+  return { activity, heading, deleted };
+}
+
+// Rows are { key, sig, make }. A node whose key and sig are unchanged is kept where it is,
+// so a list's scroll and a click half-way through on its button both survive the update.
+function syncList(list, rows) {
+  const wanted = new Map(rows.map(({ key, sig }) => [key, sig]));
+  for (const node of [...list.children]) {
+    if (wanted.get(node.dataset.key) !== node.dataset.sig) node.remove();
+  }
+  const kept = new Map([...list.children].map((node) => [node.dataset.key, node]));
+  rows.forEach(({ key, sig, make }, index) => {
+    const node = kept.get(key) ?? make();
+    Object.assign(node.dataset, { key, sig });
+    if (list.children[index] !== node) list.insertBefore(node, list.children[index] ?? null);
+  });
+}
+
+const panels = new WeakMap();
+
 export function renderActivity(root, state, { onRestore }) {
-  const list = el('ul', 'act-list');
+  if (!panels.has(root)) panels.set(root, buildPanel(root));
+  const { activity, heading, deleted } = panels.get(root);
   const newest = state.activity.slice(-SHOWN).reverse();
-  list.append(...newest.map((entry) => row(state, entry, onRestore)));
-  root.replaceChildren(
-    el('summary', 'act-summary', 'Activity'),
-    list,
-    deletedSection(state, onRestore),
+  syncList(
+    activity,
+    newest.map((entry) => ({
+      key: String(entry.id),
+      sig: String(canRestoreEntry(state, entry)),
+      make: () => row(state, entry, onRestore),
+    })),
+  );
+  const items = restoreList(state);
+  heading.textContent = `Deleted notes (${items.length})`;
+  syncList(
+    deleted,
+    items.map((item) => ({
+      key: item.id,
+      sig: deletedLabel(item),
+      make: () => deletedRow(item, onRestore),
+    })),
   );
 }
