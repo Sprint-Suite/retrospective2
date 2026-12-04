@@ -58,3 +58,20 @@ test('ref is optional, at most 16 characters of [A-Za-z0-9_-]', () => {
   assert.equal(ok({ type: 'hold', itemId: ID, ref: '' }), false);
   assert.equal(ok({ ...CREATE, ref: 'r1' }), true);
 });
+
+test('export takes one of three formats', () => {
+  for (const format of ['csv', 'activity_csv', 'json']) {
+    assert.equal(ok({ type: 'export', ref: 'e1', format }), true, format);
+  }
+  assert.equal(ok({ type: 'export', format: 'xlsx' }), false);
+  assert.equal(ok({ type: 'export' }), false);
+  assert.equal(ok({ type: 'export', format: 'csv', boardId: ID }), false);
+});
+
+test('delete_board needs a confirmName of 1 to 60 characters', () => {
+  assert.equal(ok({ type: 'delete_board', confirmName: 'Retro' }), true);
+  assert.equal(ok({ type: 'delete_board', confirmName: 'x'.repeat(60) }), true);
+  assert.equal(ok({ type: 'delete_board', confirmName: '' }), false);
+  assert.equal(ok({ type: 'delete_board', confirmName: 'x'.repeat(61) }), false);
+  assert.equal(ok({ type: 'delete_board' }), false);
+});

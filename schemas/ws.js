@@ -73,6 +73,8 @@ const sessionMessageSchema = z.discriminatedUnion('type', [
   message('lock', {}),
   message('share', { teamGen: z.number().int().min(1) }),
   message('regenerate_facilitator', {}),
+  message('export', { format: z.enum(['csv', 'activity_csv', 'json']) }),
+  message('delete_board', { confirmName: z.string().min(1).max(60) }),
   message('check_links', { teamSecret: secret.optional(), facilitatorSecret: secret.optional() }),
   ...['hold', 'edit_start', 'edit_renew', 'edit_end', 'delete', 'restore'].map(onItem),
 ]);

@@ -140,6 +140,21 @@
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
+.ins .fc-dialog__field {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  font-weight: 600;
+}
+.ins .fc-dialog__input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--lp-input-border);
+  border-radius: 10px;
+  background: var(--lp-input-bg);
+  color: inherit;
+  font: inherit;
+}
 .ins .fc-dialog__foot {
   display: flex;
   justify-content: flex-end;
@@ -149,4 +164,28 @@
 .ins .fc-dialog__foot .lp-btn-primary {
   width: auto;
   min-height: 44px;
+}
+.ins .ex-copy {
+  max-height: 50vh;
+  margin-top: 12px;
+  padding: 12px;
+  overflow: auto;
+  border: 1.5px solid var(--lp-input-border);
+  border-radius: 10px;
+  background: var(--lp-input-bg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ins .ex-copy table {
+  margin: 6px 0 12px;
+  border-collapse: collapse;
+}
+.ins .ex-copy th,
+.ins .ex-copy td {
+  padding: 4px 8px;
+  border: 1px solid var(--lp-border);
+  text-align: left;
+}
+.ins dialog.ex-dialog {
+  width: min(720px, calc(100vw - 32px));
 }

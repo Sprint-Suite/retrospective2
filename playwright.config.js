@@ -73,7 +73,6 @@ module.exports = defineConfig({
       PORT: String(port),
       PUBLIC_ORIGIN: baseUrl,
       WHITEBOARD_DB_PATH: path.join(dataDir, 'whiteboard.db'),
-      RETRO_TOKEN_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       CREATE_LIMIT_PER_HOUR: '1000',
       // Cloudflare's always-pass test keys; its test secret reports hostname example.com.
       TURNSTILE_SITE_KEY: '1x00000000000000000000AA',

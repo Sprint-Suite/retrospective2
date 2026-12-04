@@ -12,6 +12,7 @@ const ERRORS = {
     'This board has expired',
     'Boards are deleted automatically 14 days after they are created.',
   ],
+  deleted: ['This board has been deleted', 'Everything on it is gone.'],
   locked: ['This board is locked', 'The facilitator has closed this board to new people.'],
   full: ['This board is full', 'Too many people are connected right now. Try again shortly.'],
   too_many_sockets: [

@@ -42,7 +42,6 @@ Environment variables (see `.env.example`):
 | ----------------------------- | -------------------------------------------------------------------- |
 | `PORT`                        | Listen port (default 3001)                                           |
 | `PUBLIC_ORIGIN`               | Public origin of the app, required                                   |
-| `RETRO_TOKEN_KEY`             | 64 hex characters, required: `openssl rand -hex 32`                  |
 | `TURNSTILE_SITE_KEY`          | Turnstile site key, required (Cloudflare test keys work locally)     |
 | `TURNSTILE_SECRET_KEY`        | Turnstile secret, required                                           |
 | `TURNSTILE_EXPECTED_HOSTNAME` | Hostname Turnstile must report (`example.com` with the test keys)    |

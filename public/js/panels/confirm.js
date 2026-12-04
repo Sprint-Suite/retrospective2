@@ -16,28 +16,46 @@ function build() {
   confirm.type = 'button';
   const foot = el('div', 'fc-dialog__foot');
   foot.append(cancel, confirm);
-  dialog.append(title, body, foot);
+  const field = el('label', 'fc-dialog__field');
+  const input = el('input', 'fc-dialog__input');
+  input.type = 'text';
+  input.autocomplete = 'off';
+  field.append(el('span', 'fc-dialog__label', 'Board name'), input);
+  field.hidden = true;
+  dialog.append(title, body, field, foot);
   cancel.addEventListener('click', () => dialog.close('cancel'));
   confirm.addEventListener('click', () => dialog.close('confirm'));
   document.body.append(dialog);
-  return { dialog, title, body, confirm, cancel };
+  return { dialog, title, body, field, input, confirm, cancel };
 }
 
-// Resolves true only for the confirm button; Esc and Cancel resolve false, and so does a
-// second ask while one is open.
-export function confirmDialog({ title, body, confirmLabel }) {
+// Resolves false for Cancel and Esc (and for a second ask while one is open), true for
+// Confirm, or the typed text when typeToConfirm is set. With typeToConfirm a labelled input
+// appears and Confirm stays disabled until the trimmed input equals it.
+export function confirmDialog({ title, body, confirmLabel, typeToConfirm }) {
   parts ??= build();
-  const { dialog } = parts;
+  const { dialog, input, field, confirm } = parts;
   if (dialog.open) return Promise.resolve(false);
   parts.title.textContent = title;
   parts.body.textContent = body;
-  parts.confirm.textContent = confirmLabel;
+  confirm.textContent = confirmLabel;
+  field.hidden = typeToConfirm === undefined;
+  input.value = '';
+  confirm.disabled = typeToConfirm !== undefined;
+  input.oninput = () => {
+    confirm.disabled = input.value.trim() !== typeToConfirm;
+  };
   dialog.returnValue = '';
   dialog.showModal();
   parts.cancel.focus();
   return new Promise((resolve) => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {
-      once: true,
-    });
+    dialog.addEventListener(
+      'close',
+      () => {
+        if (dialog.returnValue !== 'confirm') resolve(false);
+        else resolve(typeToConfirm === undefined ? true : input.value.trim());
+      },
+      { once: true },
+    );
   });
 }

@@ -704,3 +704,51 @@
     transition: none !important;
   }
 }
+
+/* Privacy page and popup: privacy-modal.js copies the page's h2, p and ul into the dialog. */
+.ins .privacy-page {
+  width: min(720px, calc(100% - 32px));
+  margin: 32px auto 0;
+  color: var(--lp-body);
+}
+.ins .privacy-page h1 {
+  font-size: 2rem;
+}
+.ins .privacy-page h2 {
+  margin: 28px 0 10px;
+  font-size: 1.15rem;
+}
+.ins .privacy-page p,
+.ins .privacy-page li,
+.ins .privacy-modal .licence-modal__body li {
+  line-height: 1.65;
+}
+.ins .privacy-page p {
+  margin-bottom: 14px;
+}
+.ins .privacy-page ul,
+.ins .privacy-modal .licence-modal__body ul {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  list-style: disc;
+}
+.ins .privacy-page li,
+.ins .privacy-modal .licence-modal__body li {
+  margin-bottom: 8px;
+}
+.ins .privacy-modal .licence-modal__body li {
+  font-size: 15px;
+  max-width: 74ch;
+}
+.ins .privacy-modal .licence-modal__body h3 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+}
+.ins .privacy-page .legal-meta,
+.ins .privacy-modal .legal-meta {
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+.ins .privacy-page a {
+  color: var(--lp-accent);
+}

@@ -135,6 +135,23 @@ test('openDb refuses to start when the checkpoint is blocked by a reader', () =>
   openDb(file).close();
 });
 
+test('requireCheckpoint: false opens despite a reader blocking the checkpoint', () => {
+  const file = path.join(tempDir('tolerant-'), 'whiteboard.db');
+  openDb(file).close();
+  const writer = new Database(file);
+  writer.pragma('wal_autocheckpoint = 0');
+  const reader = new Database(file);
+  reader.exec('BEGIN');
+  reader.prepare('SELECT COUNT(*) FROM boards').get();
+  writer.prepare(INSERT_BOARD).run();
+  const db = openDb(file, { busyTimeoutMs: 0, requireCheckpoint: false });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM boards').get().n, 1);
+  db.close();
+  reader.exec('COMMIT');
+  reader.close();
+  writer.close();
+});
+
 test('a version-1 file keeps its boards and migrates to the current schema', () => {
   const file = path.join(tempDir('v1-'), 'whiteboard.db');
   const old = new Database(file);
