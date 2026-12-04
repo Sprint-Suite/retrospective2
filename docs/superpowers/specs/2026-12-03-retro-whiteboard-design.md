@@ -169,7 +169,7 @@ Realtime sync stays on the existing `ws` server with the server authoritative. C
 **Credentials**
 - Team link secret, facilitator secret and participant tokens are independent 256-bit random values, stored only as SHA-256 hashes; never in snapshots, exports or logs.
 - Secrets travel in the URL **fragment** (`#…`) so they never reach server logs or `Referer`; the client exchanges them for a session on the ws handshake, then strips them with `history.replaceState`. Residual exposure to extensions and pre-replacement history is accepted.
-- The facilitator link carries both the facilitator and team secrets. A facilitator's browser holds both in localStorage until the role ends or the board expires (accepted exposure); members' browsers hold only their participant token.
+- The facilitator link carries the facilitator secret and, while one is current and known to the copying browser, the team secret; after Lock it may carry the facilitator secret alone (`#f=…`), which still admits a facilitator. A facilitator's browser holds both in localStorage until the role ends or the board expires (accepted exposure); members' browsers hold only their participant token.
 - Every ws operation is bound to the session's board and participant.
 - HTTP export and delete use a short-lived HMAC-signed token issued over the authenticated ws: bound to board + participant, sent in a header, same-origin + `Origin` checked, 5-minute life for export, single-use for delete, revoked with the session.
 
