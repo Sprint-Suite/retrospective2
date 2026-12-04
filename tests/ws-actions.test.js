@@ -155,3 +155,22 @@ test('deleting the linked note leaves the link in the welcome', async () => {
   const wire = late.welcome.items.find((i) => i.id === action.id);
   assert.deepEqual(wire.links, [{ noteId: note.id, number: note.number }]);
 });
+
+test('set_owner and unlink on a missing or foreign action refuse gone and keep the socket', async () => {
+  const { a, note } = await room();
+  const foreign = makeBoard(env.db, env.clock);
+  const [other] = seedItems(env, foreign, 1);
+  const missing = 'z'.repeat(22);
+  for (const itemId of [missing, other.id]) {
+    await refusal(a, { type: 'set_owner', itemId, owner: 'Ann' }, 'gone');
+    await refusal(a, { type: 'unlink', itemId, noteId: note.id }, 'gone');
+  }
+});
+
+test('a non-author member setting the owner of a deleted action gets gone', async () => {
+  const { a, b, note } = await room();
+  const action = await makeAction(a, note.id);
+  a.send({ type: 'delete', itemId: action.id });
+  await nextOfType(a, 'item_deleted');
+  await refusal(b, { type: 'set_owner', itemId: action.id, owner: 'Bo' }, 'gone');
+});
