@@ -22,6 +22,7 @@ const REFUSALS = {
   forbidden: () => 'Only a facilitator can do that',
   already_locked: () => 'The board is already locked',
   not_locked: () => 'Lock the board before sharing a new link',
+  name_mismatch: () => "That isn't the board's name",
   gone: () => 'That person has already been removed',
 };
 // A copy outside a click may be refused (Safari, iPad); Invite is shown by then, so it
@@ -49,6 +50,9 @@ const REGENERATE = {
   confirmLabel: 'Regenerate',
 };
 
+const DELETE_BODY =
+  "Everything on this board is deleted now, for everyone. This can't be undone. Type the board name to confirm.";
+
 const $ = (id) => document.getElementById(id);
 
 const dom = () => ({
@@ -63,6 +67,7 @@ const dom = () => ({
   unsupported: $('links-unsupported'),
   copyFacilitator: $('copy-facilitator-button'),
   regenerate: $('regenerate-button'),
+  deleteBoard: $('delete-board-button'),
 });
 
 class FacilitatorPanel {
@@ -75,7 +80,18 @@ class FacilitatorPanel {
   }
 
   wire() {
-    const { tidy, invite, share, more, menu, lock, issue, copyFacilitator, regenerate } = this.dom;
+    const {
+      tidy,
+      invite,
+      share,
+      more,
+      menu,
+      lock,
+      issue,
+      copyFacilitator,
+      regenerate,
+      deleteBoard,
+    } = this.dom;
     this.menu = popupMenu(more, menu);
     tidy.addEventListener('click', () => {
       this.request(this.state.board.tidyUndo ? 'untidy' : 'tidy');
@@ -91,6 +107,19 @@ class FacilitatorPanel {
     regenerate.addEventListener('click', () =>
       this.confirmed(REGENERATE, () => this.request('regenerate_facilitator')),
     );
+    deleteBoard.addEventListener('click', () => this.deleteNow());
+  }
+
+  async deleteNow() {
+    this.closeMenu();
+    const { name } = this.state.board;
+    const typed = await confirmDialog({
+      title: `Delete "${name}"?`,
+      body: DELETE_BODY,
+      confirmLabel: 'Delete board',
+      typeToConfirm: name,
+    });
+    if (typed) this.request('delete_board', { confirmName: typed });
   }
 
   request(type, extra = {}) {

@@ -140,6 +140,21 @@
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
+.ins .fc-dialog__field {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  font-weight: 600;
+}
+.ins .fc-dialog__input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--lp-input-border);
+  border-radius: 10px;
+  background: var(--lp-input-bg);
+  color: inherit;
+  font: inherit;
+}
 .ins .fc-dialog__foot {
   display: flex;
   justify-content: flex-end;

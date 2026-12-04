@@ -74,7 +74,7 @@ function forgetInfoIfOrphaned() {
 
 function fail(code) {
   state.failed = true;
-  if (code === 'expired' || code === 'removed') forgetBoard(boardId);
+  if (['expired', 'removed', 'deleted'].includes(code)) forgetBoard(boardId);
   if (code === 'invalid') forgetInfoIfOrphaned();
   renderError(code);
 }
