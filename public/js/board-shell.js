@@ -18,7 +18,7 @@ import {
 import { MAX_HELLOS, secretCandidate, firstAttempt, helloFor, afterInvalid } from './attempts.js';
 import { renderBanner, renderTeam, renderError, setStatus, showOnly } from './board-view.js';
 import { copyText } from './ui.js';
-import { startDebug, debugMessage } from './board-debug.js';
+import { startBoard, boardMessage, boardDisconnected } from './canvas/board-canvas.js';
 
 // First statement: secrets leave the address bar before anything can yield.
 const fragment = readAndStripFragment();
@@ -99,7 +99,7 @@ function onWelcome(msg) {
   renderTeamPanel(msg.team);
   setStatus('live');
   showOnly('board-view');
-  startDebug(msg, state.ws);
+  startBoard(msg, state.ws);
 }
 
 function onMessage(ws, event) {
@@ -114,11 +114,12 @@ function onMessage(ws, event) {
   else if (msg.type === 'team') renderTeamPanel(msg.team);
   else if (msg.type === 'error' && msg.code === 'invalid') onInvalid();
   else if (msg.type === 'error') fail(msg.code);
-  debugMessage(msg);
+  boardMessage(msg);
 }
 
 function onClose(ws) {
   if (ws !== state.ws || state.failed) return;
+  boardDisconnected();
   if (!state.welcomed || !state.token) {
     renderError('unreachable');
     return;

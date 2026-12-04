@@ -31,10 +31,8 @@ const WELCOME = {
 };
 
 let mod;
-let gestureMod;
 test.before(async () => {
   mod = await import('../public/js/board-state.js');
-  gestureMod = await import('../public/js/debug-gesture.js');
 });
 
 const withItem = () => mod.initialState({ ...WELCOME, items: [ITEM] });
@@ -135,147 +133,6 @@ test('clampGeometry keeps a note inside the schema bounds', () => {
     h: 65,
   });
   assert.equal(mod.columnOf({ x: 450, w: 180 }), 'stop');
-});
-
-// Gesture logic of the debug view.
-const held = { type: 'held', itemId: 'i1', by: ME, ref: 'g1' };
-const point = { x: 50, y: 50 };
-
-function begin() {
-  return gestureMod.startGesture(ITEM, 'g1', point);
-}
-
-test('pointer-down sends hold and moves nothing until held arrives', () => {
-  const { gesture, send } = begin();
-  assert.deepEqual(send, [{ type: 'hold', itemId: 'i1', ref: 'g1' }]);
-  const moved = gestureMod.moveGesture(gesture, { x: 300, y: 50 }, ITEM, 1000);
-  assert.deepEqual(moved.send, []);
-  assert.equal(moved.gesture.preview, null);
-});
-
-for (const cancelled of [false, true]) {
-  test(`held after ${cancelled ? 'pointercancel' : 'pointer-up'} releases at persisted geometry`, () => {
-    const ended = gestureMod.endGesture(begin().gesture, ITEM, cancelled);
-    assert.deepEqual(ended.send, []);
-    const late = gestureMod.gestureEvent(ended.gesture, held, ITEM);
-    assert.equal(late.gesture, null);
-    assert.deepEqual(late.send, [
-      { type: 'release', itemId: 'i1', ref: 'g1', x: 10, y: 20, w: 180, h: 130 },
-    ]);
-  });
-}
-
-test('once held, moves send throttled clamped drags and pointer-up releases there', () => {
-  const active = gestureMod.gestureEvent(begin().gesture, held, ITEM).gesture;
-  const first = gestureMod.moveGesture(active, { x: 2000, y: 100 }, ITEM, 1000);
-  assert.deepEqual(first.send, [{ type: 'drag', itemId: 'i1', x: 1420, y: 70, w: 180, h: 130 }]);
-  const soon = gestureMod.moveGesture(first.gesture, { x: 500, y: 100 }, ITEM, 1020);
-  assert.deepEqual(soon.send, []);
-  assert.equal(soon.gesture.preview.x, 460);
-  const up = gestureMod.endGesture(soon.gesture, ITEM, false);
-  assert.deepEqual(up.send, [
-    { type: 'release', itemId: 'i1', ref: 'g1', x: 460, y: 70, w: 180, h: 130 },
-  ]);
-  const done = gestureMod.gestureEvent(up.gesture, { type: 'released', itemId: 'i1' }, ITEM);
-  assert.equal(done.gesture, null);
-});
-
-test('pointercancel while held releases at the persisted geometry', () => {
-  const active = gestureMod.gestureEvent(begin().gesture, held, ITEM).gesture;
-  const moved = gestureMod.moveGesture(active, { x: 500, y: 100 }, ITEM, 1000).gesture;
-  const cancel = gestureMod.endGesture(moved, ITEM, true);
-  assert.deepEqual(cancel.send[0], {
-    type: 'release',
-    itemId: 'i1',
-    ref: 'g1',
-    x: 10,
-    y: 20,
-    w: 180,
-    h: 130,
-  });
-});
-
-test('a held refusal, or our hold released before pointer-up, snaps the note back', () => {
-  const refused = { type: 'refused', code: 'held', itemId: 'i1', ref: 'g1' };
-  assert.equal(gestureMod.gestureEvent(begin().gesture, refused, ITEM).gesture, null);
-  const active = gestureMod.gestureEvent(begin().gesture, held, ITEM).gesture;
-  const lapsed = { type: 'released', itemId: 'i1', by: ME };
-  assert.equal(gestureMod.gestureEvent(active, lapsed, ITEM).gesture, null);
-});
-
-test('events about other items, or a pending gesture, leave the gesture alone', () => {
-  const { gesture } = begin();
-  const other = gestureMod.gestureEvent(gesture, { ...held, itemId: 'i2' }, ITEM);
-  assert.equal(other.gesture, gesture);
-  assert.equal(gestureMod.gestureEvent(null, held, ITEM).gesture, null);
-  const unrelated = gestureMod.gestureEvent(gesture, { type: 'released', itemId: 'i1' }, ITEM);
-  assert.equal(unrelated.gesture, gesture);
-});
-
-test('a note deleted mid-gesture ends it without sending', () => {
-  const active = gestureMod.gestureEvent(begin().gesture, held, ITEM).gesture;
-  const out = gestureMod.gestureEvent(active, { type: 'item_deleted', itemId: 'i1' }, undefined);
-  assert.deepEqual([out.gesture, out.send], [null, []]);
-  assert.deepEqual(gestureMod.endGesture(active, undefined, false), { gesture: null, send: [] });
-});
-
-// Editor logic of the debug view.
-test('a stale save keeps the draft and shows the conflict message', () => {
-  const editor = { ...gestureMod.openEditor(ITEM, 'e1'), draft: 'my words', ref: 's1' };
-  const stale = {
-    type: 'refused',
-    code: 'stale',
-    ref: 's1',
-    itemId: 'i1',
-    current: { version: 3, text: 'theirs' },
-  };
-  const after = gestureMod.editorEvent(editor, stale);
-  assert.equal(after.draft, 'my words');
-  assert.equal(after.version, 0);
-  assert.equal(after.notice, 'This note changed; copy your text');
-});
-
-test('our own save closes the editor; other refusals show their code', () => {
-  const editor = gestureMod.openEditor(ITEM, 'e1');
-  const saved = { type: 'item_edited', item: { ...ITEM, version: 1 }, ref: 'e1' };
-  assert.equal(gestureMod.editorEvent(editor, saved), null);
-  const refused = { type: 'refused', code: 'being_edited', ref: 'e1', itemId: 'i1' };
-  assert.equal(gestureMod.editorEvent(editor, refused).notice, 'Refused: being_edited');
-  const theirs = { type: 'item_edited', item: { ...ITEM, version: 1 } };
-  assert.equal(gestureMod.editorEvent(editor, theirs), editor);
-  assert.equal(gestureMod.editorEvent(null, saved), null);
-});
-
-test('reopening the same note with a dirty draft keeps the draft and its original version', () => {
-  const editor = { ...gestureMod.openEditor(ITEM, 'e1'), draft: 'mine' };
-  const changed = { ...ITEM, text: 'theirs', version: 4 };
-  const out = gestureMod.editorOpening(editor, 'mine', changed, 'e2');
-  assert.equal(out.action, 'keep');
-  assert.deepEqual([out.editor.draft, out.editor.version, out.editor.ref], ['mine', 0, 'e2']);
-});
-
-test('opening another note with a dirty draft is refused and keeps the draft', () => {
-  const editor = gestureMod.openEditor(ITEM, 'e1');
-  const out = gestureMod.editorOpening(editor, 'typed', { ...ITEM, id: 'i2' }, 'e2');
-  assert.equal(out.action, 'refuse');
-  assert.equal(out.editor.itemId, 'i1');
-  assert.equal(out.editor.notice, gestureMod.BUSY_MESSAGE);
-  assert.equal(gestureMod.BUSY_MESSAGE, 'Save or cancel your current note first');
-});
-
-test('a clean draft, or none, opens any note at its latest version', () => {
-  const latest = { ...ITEM, text: 'now', version: 5 };
-  const clean = gestureMod.openEditor(ITEM, 'e1');
-  for (const [editor, text] of [
-    [null, 'leftover'],
-    [clean, ''],
-  ]) {
-    for (const item of [latest, { ...latest, id: 'i2' }]) {
-      const out = gestureMod.editorOpening(editor, text, item, 'e2');
-      assert.equal(out.action, 'open');
-      assert.deepEqual(out.editor, gestureMod.openEditor(item, 'e2'));
-    }
-  }
 });
 
 const DELETED = (id, deletedAt, extra = {}) => ({

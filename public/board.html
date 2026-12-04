@@ -6,9 +6,11 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
     <title>Sprintretro</title>
+    <script src="/vendor/konva-10.12.0/konva.min.js"></script>
     <script type="module" src="/js/board-shell.js"></script>
     <link rel="stylesheet" href="/css/instrument-core.css" />
     <link rel="stylesheet" href="/css/board.css" />
+    <link rel="stylesheet" href="/css/canvas.css" />
   </head>
 
   <body class="ins shell" data-app="retro">
@@ -76,7 +78,40 @@
           </div>
         </section>
         <div class="sh-grid">
-          <section id="debug-board" class="sh-canvas dbg" aria-label="Board"></section>
+          <section id="board-canvas" class="cv" aria-label="Board">
+            <div class="cv-tools">
+              <button
+                id="note-tool"
+                class="lp-btn-outline"
+                type="button"
+                aria-pressed="false"
+                disabled
+              >
+                Note
+              </button>
+              <button id="zoom-out" class="lp-btn-outline" type="button" aria-label="Zoom out">
+                −
+              </button>
+              <input
+                id="zoom-slider"
+                type="range"
+                min="50"
+                max="300"
+                step="1"
+                value="100"
+                aria-label="Zoom"
+              />
+              <button id="zoom-in" class="lp-btn-outline" type="button" aria-label="Zoom in">
+                +
+              </button>
+              <button id="zoom-fit" class="lp-btn-outline" type="button">Fit</button>
+            </div>
+            <div id="board-stage" class="cv-stage"></div>
+            <p class="cv-note">
+              The board is drawn on a canvas, so it can't yet be used with a keyboard or screen
+              reader.
+            </p>
+          </section>
           <aside class="sh-team" aria-labelledby="team-title">
             <div class="sh-team__head">
               <h2 id="team-title">Team</h2>

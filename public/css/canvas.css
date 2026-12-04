@@ -1,0 +1,40 @@
+/* The canvas board: tool row, stage and the colours the canvas draws with. */
+.ins .cv {
+  --cv-column: var(--panel);
+  --cv-column-tint: var(--amberwash);
+  --cv-band: var(--bone);
+  --cv-line: var(--line2);
+  --cv-title: var(--ink);
+  --cv-icon: var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 240px);
+  min-height: 480px;
+  min-width: 0;
+}
+.cv .cv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cv .cv-tools input[type='range'] {
+  width: 160px;
+  accent-color: var(--lp-accent);
+}
+.cv .cv-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--bone);
+  touch-action: none;
+}
+.cv .cv-note {
+  margin: 0;
+  color: var(--soft);
+  font-size: 13px;
+}
