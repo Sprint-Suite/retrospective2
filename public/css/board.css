@@ -585,17 +585,9 @@
 .shell .sh-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 260px;
+  grid-template-columns: minmax(0, 1fr) 260px;
   gap: 20px;
   min-height: 420px;
-}
-.shell .sh-canvas {
-  display: grid;
-  place-items: center;
-  border: 1.5px dashed var(--lp-border);
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.6);
-  color: var(--lp-muted);
 }
 .shell .sh-team {
   align-self: start;
@@ -711,74 +703,4 @@
     animation: none !important;
     transition: none !important;
   }
-}
-
-/* Stage 2 debug view (board-debug.js); replaced by the Stage 3 canvas. */
-.shell .sh-canvas.dbg {
-  display: block;
-  padding: 12px;
-}
-.dbg .dbg-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.dbg .dbg-box {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: var(--lp-surface);
-  border: 1px solid var(--lp-border);
-  overflow: hidden;
-}
-.dbg .dbg-box.is-armed {
-  cursor: crosshair;
-}
-.dbg .dbg-col {
-  border-right: 1px dashed var(--lp-border);
-  padding: 4px;
-  font-size: 12px;
-  text-transform: uppercase;
-}
-.dbg .dbg-item {
-  position: absolute;
-  box-sizing: border-box;
-  padding: 4px;
-  overflow: hidden;
-  font-size: 11px;
-  background: #fff8c5;
-  border: 3px solid #c9b458;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-.dbg .dbg-item.is-selected {
-  outline: 2px solid var(--lp-accent);
-}
-.dbg .dbg-ref {
-  display: block;
-  font-weight: 700;
-}
-.dbg .dbg-text {
-  white-space: pre-wrap;
-}
-.dbg .dbg-editor {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-.dbg .dbg-textarea {
-  width: 100%;
-  min-height: 80px;
-}
-.dbg .dbg-notice {
-  color: var(--lp-error);
-}
-.dbg .dbg-activity {
-  max-height: 240px;
-  overflow: auto;
-  font-size: 13px;
 }

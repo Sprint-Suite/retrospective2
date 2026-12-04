@@ -18,7 +18,8 @@ import {
 import { MAX_HELLOS, secretCandidate, firstAttempt, helloFor, afterInvalid } from './attempts.js';
 import { renderBanner, renderTeam, renderError, setStatus, showOnly } from './board-view.js';
 import { copyText } from './ui.js';
-import { startDebug, debugMessage } from './board-debug.js';
+import { createLink } from './model/link.js';
+import { startBoard, boardMessage, boardDisconnected } from './canvas/board-canvas.js';
 
 // First statement: secrets leave the address bar before anything can yield.
 const fragment = readAndStripFragment();
@@ -31,7 +32,7 @@ const state = {
   reconnects: 0,
   welcomed: false,
   failed: false,
-  ws: null,
+  credentials: null,
   me: null,
   facil: null,
   token: null,
@@ -99,11 +100,10 @@ function onWelcome(msg) {
   renderTeamPanel(msg.team);
   setStatus('live');
   showOnly('board-view');
-  startDebug(msg, state.ws);
+  startBoard(msg, link);
 }
 
-function onMessage(ws, event) {
-  if (ws !== state.ws) return;
+function onMessage(event) {
   let msg;
   try {
     msg = JSON.parse(event.data);
@@ -114,11 +114,13 @@ function onMessage(ws, event) {
   else if (msg.type === 'team') renderTeamPanel(msg.team);
   else if (msg.type === 'error' && msg.code === 'invalid') onInvalid();
   else if (msg.type === 'error') fail(msg.code);
-  debugMessage(msg);
+  boardMessage(msg);
 }
 
-function onClose(ws) {
-  if (ws !== state.ws || state.failed) return;
+// No credentials: the name prompt is up, so the refused socket closing is expected.
+function onClose() {
+  if (state.failed || !state.credentials) return;
+  boardDisconnected();
   if (!state.welcomed || !state.token) {
     renderError('unreachable');
     return;
@@ -129,16 +131,20 @@ function onClose(ws) {
   setTimeout(() => connect({ participantToken: state.token }), delay);
 }
 
-function connect(credentials) {
-  if (!state.welcomed) state.hellos += 1;
+function openSocket() {
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(`${scheme}//${location.host}/ws`);
-  state.ws = ws;
-  ws.addEventListener('open', () => {
-    ws.send(JSON.stringify({ type: 'hello', boardId, ...credentials }));
-  });
-  ws.addEventListener('message', (event) => onMessage(ws, event));
-  ws.addEventListener('close', () => onClose(ws));
+  const hello = { type: 'hello', boardId, ...state.credentials };
+  ws.addEventListener('open', () => ws.send(JSON.stringify(hello)));
+  return ws;
+}
+
+const link = createLink({ open: openSocket, onMessage, onClose });
+
+function connect(credentials) {
+  if (!state.welcomed) state.hellos += 1;
+  state.credentials = credentials;
+  link.connect();
 }
 
 // A hello without a token creates a participant, so it needs a name first.
@@ -146,7 +152,7 @@ function begin(attempt) {
   state.attempt = attempt;
   const hello = helloFor(attempt);
   if (attempt.token) return connect(hello);
-  state.ws = null;
+  state.credentials = null;
   showOnly('name-prompt');
   document.getElementById('join-as-facilitator').hidden = hello.facilitatorSecret === undefined;
   return document.getElementById('join-name').focus();

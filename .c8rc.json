@@ -4,5 +4,5 @@
   "functions": 80,
   "branches": 80,
   "statements": 80,
-  "include": ["lib/**", "middleware/**"]
+  "include": ["lib/**", "middleware/**", "public/js/board-state.js", "public/js/model/**"]
 }

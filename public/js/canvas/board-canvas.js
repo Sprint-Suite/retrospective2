@@ -1,0 +1,293 @@
+// The canvas board: owns the stage, the live board state and the test probe.
+import {
+  applyEvent,
+  canChangeText,
+  canMutate,
+  columnOf,
+  disconnected,
+  forgetDeleted,
+  initialState,
+} from '../board-state.js';
+import { showToast } from '../ui.js';
+import { createMessage } from '../model/editor.js';
+import { changedIds } from '../model/diff.js';
+import { refOf } from '../model/style.js';
+import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
+import { drawColumns } from './columns.js';
+import { EditorOverlay } from './editor-overlay.js';
+import { wireInteraction } from './interaction.js';
+import { wireDeleteKey } from './input.js';
+import { createNoteMenu } from './note-menu.js';
+import { renderActivity } from '../panels/activity.js';
+import { NoteLayer } from './notes.js';
+import { createStage } from './stage.js';
+import { wireNoteTool } from './tool.js';
+import { wireToolbar } from './toolbar.js';
+
+const FULL_MESSAGE = 'This board is full (300 notes)';
+const FONT_LOADS = ['400 18px "Hanken Grotesk"', '700 22px "Hanken Grotesk"'];
+
+let board = null;
+let session = { state: null, link: null };
+let interaction = null;
+let overlay = null;
+let refs = 0;
+let tool = null;
+let menu = null;
+const creates = new Set();
+const restores = new Set();
+
+const ANIMATED = new Set(['item_deleted', 'item_restored']);
+const PANEL_EVENTS = new Set(['activity', 'item_deleted', 'item_restored', 'team', 'welcome']);
+const GONE_MESSAGE = 'That note was removed permanently';
+
+const fontsReady = () =>
+  Promise.all(FONT_LOADS.map((font) => document.fonts.load(font))).catch(() => undefined);
+
+function resizeBoard() {
+  const height = boardHeight(Object.values(session.state.items));
+  if (height === board.height) return;
+  board.height = height;
+  board.stage.setBoardHeight(height);
+  board.columns.setHeight(height);
+}
+
+const personOf = (id) => session.state.team.find((member) => member.id === id);
+
+function itemByRef(ref) {
+  return Object.values(session.state.items).find((item) => refOf(item) === ref);
+}
+
+// Client-pixel rectangle of the painted note, whatever the zoom and scroll.
+function rectOf(ref) {
+  const item = itemByRef(ref);
+  const group = item && board.notes.node(item.id);
+  if (!group) return null;
+  const width = group.offsetX() * 2;
+  const height = group.offsetY() * 2;
+  const corner = { x: group.x() - group.offsetX(), y: group.y() - group.offsetY() };
+  const origin = toScreen(board.stage.getView(), corner);
+  const box = board.container.getBoundingClientRect();
+  const s = scaleOf(board.stage.getView());
+  return { x: box.left + origin.x, y: box.top + origin.y, width: width * s, height: height * s };
+}
+
+const send = (msg) => session.link?.send(msg);
+
+const newRef = () => `b${(refs += 1)}`;
+
+function paintedGeometry(ref) {
+  const group = board.notes.node(itemByRef(ref)?.id);
+  if (!group) return null;
+  const w = group.offsetX() * 2;
+  const h = group.offsetY() * 2;
+  return { x: group.x() - w / 2, y: group.y() - h / 2, w, h };
+}
+
+function bodyOf(ref) {
+  const item = itemByRef(ref);
+  return (item && board.notes.node(item.id)?.findOne('.body')) || null;
+}
+
+const isOwnCreate = (msg) => msg.type === 'item_created' && creates.has(msg.ref);
+
+function place(geometry) {
+  const ref = newRef();
+  creates.add(ref);
+  send(createMessage(geometry, ref));
+}
+
+function onCreateRefused(msg) {
+  if (msg.type !== 'refused' || !creates.delete(msg.ref)) return;
+  showToast(msg.code === 'board_full' ? FULL_MESSAGE : 'The note could not be added');
+}
+
+function onOwnCreate(msg) {
+  if (!isOwnCreate(msg)) return;
+  creates.delete(msg.ref);
+  overlay.created(msg.item, msg.ref);
+}
+
+function restore(itemId) {
+  const ref = newRef();
+  restores.add(ref);
+  send({ type: 'restore', itemId, ref });
+}
+
+function renderPanel() {
+  const root = document.getElementById('activity-panel');
+  if (root && session.state) renderActivity(root, session.state, { onRestore: restore });
+}
+
+// Every control that can change the board, after the connection comes or goes.
+function refreshControls() {
+  renderPanel();
+  menu?.refresh();
+  tool?.refresh();
+}
+
+function onRestoreRefused(msg) {
+  if (msg.type !== 'refused' || !restores.delete(msg.ref)) return;
+  if (msg.code === 'gone') {
+    session.state = forgetDeleted(session.state, msg.itemId);
+    renderPanel();
+    showToast(GONE_MESSAGE);
+  } else {
+    showToast(msg.code === 'board_full' ? FULL_MESSAGE : 'The note could not be restored');
+  }
+}
+
+function makeMenu(container, stage, notes) {
+  const remove = (item) => send({ type: 'delete', itemId: item.id, ref: newRef() });
+  const made = createNoteMenu({
+    container,
+    getState: () => session.state,
+    selected: () => interaction.selected(),
+    view: () => stage.getView(),
+    shownAt: (id) => notes.shownAt(id),
+    editing: (id) => overlay.editor?.itemId === id,
+    onEdit: (item) => overlay.open(item, newRef()),
+    onDelete: remove,
+  });
+  interaction.onSelect(made.refresh);
+  stage.onViewChange(made.refresh);
+  wireDeleteKey(made.deleteSelected);
+  return made;
+}
+
+function render(prev, animate) {
+  board.notes.sync(session.state, changedIds(prev, session.state), { animate });
+  resizeBoard();
+  overlay.onView(board.stage.getView());
+  menu?.refresh();
+}
+
+// Editor overlay against the painted text box, in CSS px (the spike's method).
+function overlayDelta() {
+  const area = board.container.querySelector('.cv-editor textarea');
+  const body = overlay.editor && board.notes.node(overlay.editor.itemId)?.findOne('.body');
+  if (!area || !body) return null;
+  const r = area.getBoundingClientRect();
+  const b = board.stage.stage.content.getBoundingClientRect();
+  const t = body.getClientRect();
+  return {
+    dx: Math.abs(r.left - b.left - t.x),
+    dy: Math.abs(r.top - b.top - t.y),
+    dw: Math.abs(r.width - t.width),
+    dh: Math.abs(r.height - t.height),
+  };
+}
+
+function makeOverlay(container, stage, notes) {
+  const editor = new EditorOverlay(container, {
+    send,
+    newRef,
+    drop: () => session.link?.drop(),
+    locate: (id) => notes.shownAt(id),
+    showBody: (id, visible) => notes.showBody(id, visible),
+    changed: () => tool?.refresh(),
+  });
+  stage.onViewChange((view) => editor.onView(view));
+  stage.stage.on('dblclick dbltap', (event) => {
+    const item = session.state.items[event.target.findAncestor?.('.note', true)?.id()];
+    const allowed = item && canMutate(session.state) && canChangeText(session.state, item);
+    if (allowed) editor.open(item, newRef());
+  });
+  return editor;
+}
+
+// Read-only: rendered results only.
+function makeProbe(stage, columns) {
+  return {
+    view() {
+      const { zoom, x, y } = stage.getView();
+      return { scale: scaleOf(stage.getView()), zoom, x, y };
+    },
+    columns: () => columns.titles(),
+    rect: rectOf,
+    label: (ref) => bodyOf(ref)?.text() ?? null,
+    font: (ref) => bodyOf(ref)?.fontSize() ?? null,
+    holder: (ref) => session.state.holds[itemByRef(ref)?.id] ?? null,
+    overlayDelta,
+    geometry: paintedGeometry,
+    column: (ref) => {
+      const geometry = paintedGeometry(ref);
+      return geometry && columnOf(geometry);
+    },
+  };
+}
+
+// The browser's "Leave site?" prompt while note text is not yet saved.
+function guardUnload(event) {
+  if (overlay.hasUnsaved()) event.preventDefault();
+}
+
+function build() {
+  const container = document.getElementById('board-stage');
+  const stage = createStage(container);
+  const focus = (index) => {
+    const size = { width: container.clientWidth, height: container.clientHeight };
+    stage.setView(focusColumn(stage.getView(), index, size, stage.boardHeight()), {
+      animate: true,
+    });
+  };
+  const columns = drawColumns(stage.layers.bg, { onFocus: focus });
+  const notes = new NoteLayer(stage.layers, { person: personOf });
+  board = { stage, columns, notes, container, height: null };
+  wireToolbar(stage, container);
+  const getState = () => session.state;
+  interaction = wireInteraction({ stage, notes, columns, send, getState, newRef });
+  overlay = makeOverlay(container, stage, notes);
+  menu = makeMenu(container, stage, notes);
+  tool = wireNoteTool({
+    stage,
+    columns,
+    button: document.getElementById('note-tool'),
+    canCreate: () => overlay.canCreate(),
+    online: () => canMutate(session.state),
+    colour: () => personOf(session.state.me)?.colour ?? '#f2f2f2',
+    onPlace: place,
+  });
+  window.addEventListener('beforeunload', guardUnload);
+  window.retroBoard = makeProbe(stage, columns);
+  render(null, false);
+}
+
+// Called on every welcome: a reconnect replaces the state and keeps the stage.
+export async function startBoard(welcome, link) {
+  const prev = session.state;
+  session = { state: initialState(welcome), link };
+  if (board) {
+    render(prev, false);
+    overlay.welcomed(session.state);
+    refreshControls();
+    return;
+  }
+  await fontsReady();
+  if (!board) build();
+  renderPanel();
+}
+
+export function boardMessage(msg) {
+  if (!session.state) return;
+  const prev = session.state;
+  session.state = applyEvent(prev, msg);
+  if (!board) return;
+  render(prev, ANIMATED.has(msg.type) || isOwnCreate(msg));
+  interaction.onEvent(msg);
+  overlay.onEvent(msg);
+  onOwnCreate(msg);
+  onCreateRefused(msg);
+  onRestoreRefused(msg);
+  if (PANEL_EVENTS.has(msg.type)) renderPanel();
+}
+
+export function boardDisconnected() {
+  creates.clear();
+  restores.clear();
+  if (session.state) session.state = disconnected(session.state);
+  tool?.disarm();
+  interaction?.disconnected();
+  overlay?.disconnected();
+  if (board) refreshControls();
+}

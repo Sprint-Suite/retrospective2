@@ -35,7 +35,31 @@ module.exports = defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: /board-touch\.spec\.js/,
     },
+    {
+      name: 'ipad',
+      use: { ...devices['iPad Pro 11'], hasTouch: true },
+      testMatch: /board-touch\.spec\.js/,
+    },
+    ...(process.env.PERF
+      ? [
+          {
+            name: 'firefox',
+            use: { ...devices['Desktop Firefox'] },
+            testMatch: /board-perf\.spec\.js/,
+          },
+        ]
+      : []),
+    ...(process.env.PW_WEBKIT
+      ? [
+          {
+            name: 'webkit',
+            use: { ...devices['Desktop Safari'] },
+            testMatch: /board-(canvas|editor)\.spec\.js/,
+          },
+        ]
+      : []),
   ],
   webServer: {
     command: `rm -rf ${JSON.stringify(dataDir)} && node server.js`,

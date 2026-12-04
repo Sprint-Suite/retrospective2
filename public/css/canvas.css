@@ -1,0 +1,137 @@
+/* The canvas board: tool row, stage and the colours the canvas draws with. */
+.ins .cv {
+  --cv-column: var(--panel);
+  --cv-column-tint: var(--amberwash);
+  --cv-band: var(--bone);
+  --cv-line: var(--line2);
+  --cv-title: var(--ink);
+  --cv-icon: var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 240px);
+  min-height: 480px;
+  min-width: 0;
+}
+.cv .cv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cv .cv-tools input[type='range'] {
+  width: 160px;
+  accent-color: var(--lp-accent);
+}
+.cv .cv-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--bone);
+  touch-action: none;
+}
+.cv .cv-note {
+  margin: 0;
+  color: var(--soft);
+  font-size: 13px;
+}
+/* The note editor sits exactly on the painted text box, so it adds no box of its own. */
+.cv .cv-editor {
+  position: absolute;
+  z-index: 1;
+}
+.cv .cv-editor textarea {
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1f2433;
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  line-height: 1.25;
+  resize: none;
+  overflow: auto;
+}
+.cv .cv-editor textarea:focus {
+  outline: 2px solid var(--lp-accent);
+  outline-offset: 4px;
+}
+.cv .cv-editor-notice {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 320px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+}
+.cv .cv-editor-notice[hidden] {
+  display: none;
+}
+
+/* Note menu: floats above the selected note, centred on it. */
+.cv .cv-note-menu {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  transform: translate(-50%, -100%);
+}
+.cv .cv-note-menu[hidden] {
+  display: none;
+}
+
+/* Activity and deleted notes, under the Team list. */
+.shell .act {
+  margin-top: 16px;
+  border-top: 1px solid var(--lp-border);
+  padding-top: 12px;
+}
+.shell .act-summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--lp-deep);
+}
+.shell .act-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.shell .act-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.shell .act-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell .act-time {
+  color: var(--lp-muted);
+  font-size: 12px;
+}
+.shell .act-heading {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+.shell .act-restore {
+  padding: 2px 8px;
+  font-size: 12px;
+}

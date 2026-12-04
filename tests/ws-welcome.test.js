@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createItem, toClient } = require('../lib/items');
+const { createItem, softDelete, toClient } = require('../lib/items');
 const { GEOMETRY } = require('../lib/geometry');
 const {
   startServer,
@@ -10,6 +10,8 @@ const {
   openClient,
   teamJoin: joinTeam,
   nextOfType,
+  joinBoard,
+  seedItems,
 } = require('./helpers/wsHarness');
 
 const ITEM = 'A'.repeat(22);
@@ -94,4 +96,36 @@ test('a join after a hold deadline, with no timer run, sees no hold', async () =
   assert.deepEqual(after.reply.holds, []);
   const released = await nextOfType(holder.client, 'released');
   assert.deepEqual(released, { type: 'released', itemId: ITEM, by: holder.reply.participantId });
+});
+
+test('welcome lists a deleted item under deleted and not under items', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const [item] = seedItems(env, board, 1);
+  softDelete(env.db, item, env.clock.t);
+  const { reply } = await hello(env.url, {
+    boardId: board.id,
+    participantToken: board.creatorToken,
+  });
+  assert.deepEqual(reply.items, []);
+  assert.deepEqual(
+    reply.deleted.map((i) => i.id),
+    [item.id],
+  );
+});
+
+test('a member is not sent another participant deleted item; a facilitator is', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const [theirs] = seedItems(env, board, 1, { deleted: true });
+  const member = await joinBoard(env, board, { name: 'Mia' });
+  const [mine] = seedItems(env, board, 1, { deleted: true, authorId: member.id });
+  const rejoin = await hello(env.url, {
+    boardId: board.id,
+    participantToken: member.welcome.participantToken,
+  });
+  assert.deepEqual(
+    rejoin.reply.deleted.map((i) => i.id),
+    [mine.id],
+  );
+  const fac = await joinBoard(env, board, { as: 'facilitator', name: 'Fay' });
+  assert.deepEqual(fac.welcome.deleted.map((i) => i.id).sort(), [theirs.id, mine.id].sort());
 });
