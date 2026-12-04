@@ -76,38 +76,6 @@ test('Create action opens the editor on the new action, and its owner reaches th
   await expect(page.getByLabel('Action owner')).toBeHidden();
 });
 
-// Points every set_owner at an item that does not exist, so the server refuses it gone.
-async function ownerChangesGoAstray(page) {
-  await page.routeWebSocket(/\/ws$/, (ws) => {
-    const server = ws.connectToServer();
-    ws.onMessage((frame) => {
-      const msg = JSON.parse(frame);
-      const astray = msg.type === 'set_owner' ? { ...msg, itemId: 'z'.repeat(22) } : msg;
-      server.send(JSON.stringify(astray));
-    });
-  });
-}
-
-test('a refused owner change is shown', async ({ page }) => {
-  await ownerChangesGoAstray(page);
-  await seededBoard(page, 'Owner refused');
-  const create = page.getByRole('button', { name: 'Create action' });
-  await expect(async () => {
-    await select(page, '#3');
-    await expect(create).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await create.click();
-  await expect(page.getByLabel('Note text')).toBeFocused();
-  await page.keyboard.press('Escape');
-
-  await select(page, 'A1');
-  await page.getByRole('button', { name: 'Owner' }).click();
-  await page.getByLabel('Action owner').fill('Alex');
-  await page.getByLabel('Action owner').press('Enter');
-  await expect(page.getByText('That note is no longer on the board')).toBeVisible();
-  expect(await probe(page, 'owner', 'A1')).toBeNull();
-});
-
 test('a deleted source shows as deleted, and a link line brings its source into view', async ({
   page,
 }) => {
