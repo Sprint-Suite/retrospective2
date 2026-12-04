@@ -41,6 +41,7 @@ import {
 } from './canvas/board-canvas.js';
 import { wireTimer } from './panels/timer.js';
 import { wireFacilitator } from './panels/facilitator.js';
+import { wireExport } from './panels/export.js';
 
 // First statement: secrets leave the address bar before anything can yield.
 const fragment = readAndStripFragment();
@@ -320,6 +321,7 @@ function copyFacilitator(failed) {
 
 function wirePanels() {
   wireTimer({ send: sendBoard, onBoardState });
+  wireExport({ send: sendBoard, onBoardState });
   controls = wireFacilitator({
     send: sendBoard,
     onBoardState,

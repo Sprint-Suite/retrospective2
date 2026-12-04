@@ -144,6 +144,28 @@
               </button>
               <div class="fc-more">
                 <button
+                  id="export-button"
+                  class="lp-btn-outline"
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="export-menu"
+                >
+                  Export
+                </button>
+                <div id="export-menu" class="fc-menu" role="menu" hidden>
+                  <button type="button" role="menuitem" data-format="csv">Download CSV</button>
+                  <button type="button" role="menuitem" data-format="activity_csv">
+                    Download activity CSV
+                  </button>
+                  <button type="button" role="menuitem" data-format="json">Download JSON</button>
+                  <button id="confluence-button" type="button" role="menuitem">
+                    Copy for Confluence
+                  </button>
+                </div>
+              </div>
+              <div class="fc-more">
+                <button
                   id="more-button"
                   class="lp-btn-outline fc-icon"
                   type="button"

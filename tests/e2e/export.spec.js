@@ -1,0 +1,64 @@
+const fs = require('node:fs');
+const { test, expect } = require('@playwright/test');
+const { closeContexts, joinAs, facilitatorBoard } = require('./helpers/boards');
+
+test.afterEach(closeContexts);
+
+const HEADER = 'Type,#,Column,Text,Author,Owner,Linked notes,Created';
+
+async function exportItem(page, name) {
+  await page.getByRole('button', { name: 'Export' }).click();
+  return page.getByRole('menuitem', { name, exact: true });
+}
+
+const clipboardHtml = (page) =>
+  page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    if (!item?.types.includes('text/html')) return '';
+    return (await item.getType('text/html')).text();
+  });
+
+test('the facilitator sees Export; a member does not', async ({ page, browser, baseURL }) => {
+  const links = await facilitatorBoard(page, baseURL, 'Export view');
+  const ben = await joinAs(browser, baseURL, links.teamLink, 'Ben');
+
+  await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
+  await expect(ben.getByRole('button', { name: 'Export' })).toBeHidden();
+});
+
+test('Download CSV saves <slug>-<date>.csv starting with the header row', async ({
+  page,
+  baseURL,
+}) => {
+  await facilitatorBoard(page, baseURL, 'Sprint Export!');
+  const item = await exportItem(page, 'Download CSV');
+  const [download] = await Promise.all([page.waitForEvent('download'), item.click()]);
+
+  expect(download.suggestedFilename()).toMatch(/^sprint-export-\d{4}-\d{2}-\d{2}\.csv$/);
+  const body = fs.readFileSync(await download.path(), 'utf8');
+  expect(body.replace(/^\uFEFF/, '').split('\r\n')[0]).toBe(HEADER);
+});
+
+test('Copy for Confluence puts an HTML table on the clipboard', async ({ page, baseURL }) => {
+  await facilitatorBoard(page, baseURL, 'Confluence copy');
+  await (await exportItem(page, 'Copy for Confluence')).click();
+
+  await expect.poll(() => clipboardHtml(page)).toContain('<table');
+  expect(await clipboardHtml(page)).toContain('Confluence copy');
+});
+
+test('a refused clipboard write opens the copy dialog with the table', async ({
+  page,
+  baseURL,
+}) => {
+  await facilitatorBoard(page, baseURL, 'Fallback copy');
+  await page.evaluate(() => {
+    navigator.clipboard.write = () => Promise.reject(new Error('denied'));
+  });
+  await (await exportItem(page, 'Copy for Confluence')).click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Select all and copy');
+  await expect(dialog.locator('[contenteditable="true"] table').first()).toBeVisible();
+});

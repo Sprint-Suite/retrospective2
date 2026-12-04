@@ -12,6 +12,7 @@ import { canMutate, isFacilitator } from '../board-state.js';
 import { linkControls } from '../model/links.js';
 import { showToast } from '../ui.js';
 import { confirmDialog } from './confirm.js';
+import { popupMenu } from './menu.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const REFUSALS = {
@@ -74,13 +75,13 @@ class FacilitatorPanel {
   }
 
   wire() {
-    const { tidy, invite, share, more, lock, issue, copyFacilitator, regenerate } = this.dom;
+    const { tidy, invite, share, more, menu, lock, issue, copyFacilitator, regenerate } = this.dom;
+    this.menu = popupMenu(more, menu);
     tidy.addEventListener('click', () => {
       this.request(this.state.board.tidyUndo ? 'untidy' : 'tidy');
     });
     invite.addEventListener('click', () => this.copyInvite());
     share.addEventListener('click', () => this.share());
-    more.addEventListener('click', () => this.toggleMenu());
     lock.addEventListener('click', () => this.confirmed(LOCK, () => this.request('lock')));
     issue.addEventListener('click', () => this.confirmed(ISSUE, () => this.share()));
     copyFacilitator.addEventListener('click', () => {
@@ -90,14 +91,6 @@ class FacilitatorPanel {
     regenerate.addEventListener('click', () =>
       this.confirmed(REGENERATE, () => this.request('regenerate_facilitator')),
     );
-    document.addEventListener('pointerdown', (event) => {
-      if (!this.dom.more.parentElement.contains(event.target)) this.closeMenu();
-    });
-    this.dom.menu.parentElement.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || this.dom.menu.hidden) return;
-      this.closeMenu();
-      this.dom.more.focus();
-    });
   }
 
   request(type, extra = {}) {
@@ -129,15 +122,8 @@ class FacilitatorPanel {
     }
   }
 
-  toggleMenu() {
-    const open = this.dom.menu.hidden;
-    this.dom.menu.hidden = !open;
-    this.dom.more.setAttribute('aria-expanded', String(open));
-  }
-
   closeMenu() {
-    this.dom.menu.hidden = true;
-    this.dom.more.setAttribute('aria-expanded', 'false');
+    this.menu.close();
   }
 
   update(state, msg) {
