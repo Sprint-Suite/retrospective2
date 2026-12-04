@@ -67,6 +67,7 @@ export const loadToken = (boardId) => read(TOKEN + boardId);
 export const saveToken = (boardId, token) => write(TOKEN + boardId, token);
 export const clearToken = (boardId) => remove(TOKEN + boardId);
 
+export const facilKey = (boardId) => FACIL + boardId;
 export const loadFacil = (boardId) => readJson(FACIL + boardId);
 export const saveFacil = (boardId, facil) => write(FACIL + boardId, JSON.stringify(facil));
 export const clearFacil = (boardId) => remove(FACIL + boardId);

@@ -24,6 +24,7 @@ export function normalise(facil) {
     next[gen] = facil[gen] ?? null;
     next[seen] = genOr0(facil[seen]);
   }
+  next.epoch = genOr0(facil.epoch);
   return next;
 }
 
@@ -93,3 +94,45 @@ export const usable = (facil) => ({
   team: Boolean(facil?.teamSecret) && facil.teamGen !== null,
   facilitator: Boolean(facil?.facilitatorSecret) && facil.facilitatorGen !== null,
 });
+
+export const watermarks = (facil) => ({
+  team: genOr0(facil?.teamSeen),
+  facilitator: genOr0(facil?.facilitatorSeen),
+});
+
+export const epochOf = (facil) => genOr0(facil?.epoch);
+
+// Role loss clears the secrets but keeps the watermarks, so an older queued event cannot
+// bring a secret back, and moves the epoch on, so neither can one from the same generation
+// that arrived before the clear.
+export const clearSecrets = (facil) => ({
+  ...KINDS.reduce(cleared, facil),
+  epoch: epochOf(facil) + 1,
+});
+
+export const hasSecrets = (facil) => Boolean(facil?.teamSecret || facil?.facilitatorSecret);
+
+// Which stored secrets may be copied now: proven at their watermark and at the latest
+// board.linkGen this tab has seen.
+export function copyable(stored, boardGen) {
+  const ok = (k) =>
+    Boolean(stored?.[k.secret]) &&
+    stored[k.gen] === genOr0(stored[k.seen]) &&
+    stored[k.gen] === boardGen?.[k.kind];
+  return { team: ok(KINDS[0]), facilitator: ok(KINDS[1]) };
+}
+
+// The team generation a share must name: the newest this browser or tab has seen.
+export const shareGen = (stored, boardGen) =>
+  Math.max(1, genOr0(stored?.teamSeen), genOr0(boardGen?.team));
+
+// Which link controls show. Without Web Locks no link secret is stored, so none of them do.
+export function linkControls({ supported, locked, usable: proven }) {
+  if (!supported) return { invite: false, share: false, issue: false, copyFacilitator: false };
+  return {
+    invite: proven.team,
+    share: locked && !proven.team,
+    issue: locked,
+    copyFacilitator: proven.facilitator,
+  };
+}

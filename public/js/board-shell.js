@@ -14,7 +14,9 @@ import {
   forgetBoard,
   teamLink,
   facilitatorLink,
+  facilKey,
 } from './session.js';
+import { createFacilStore } from './facil-store.js';
 import { MAX_HELLOS, secretCandidate, firstAttempt, helloFor, afterInvalid } from './attempts.js';
 import { renderBanner, renderTeam, renderError, setStatus, showOnly } from './board-view.js';
 import { copyText, showToast } from './ui.js';
@@ -22,9 +24,12 @@ import { createLink } from './model/link.js';
 import {
   applyChecked,
   applySecrets,
+  copyable,
+  hasSecrets,
   mergeFragment,
   normalise,
   observe,
+  shareGen,
   unchecked,
   usable,
 } from './model/links.js';
@@ -56,8 +61,10 @@ const state = {
   token: null,
   secret: null,
   expiresAt: null,
-  // Per check_links ref, the exact secrets it carried.
+  // Per check_links ref, the exact secrets it carried; and the newest link generations this
+  // tab has had from the server (board, secrets, links_checked or stale).
   checks: new Map(),
+  boardGen: null,
 };
 let controls = null;
 
@@ -80,22 +87,42 @@ function clearProven(store) {
   if (store === 'facil') clearFacil(boardId);
 }
 
-// Read-modify-write against storage, so a secret another tab replaced is never overwritten
-// with an answer about the old one.
-function updateFacil(change) {
-  const next = change(normalise(loadFacil(boardId)));
-  if (next) {
-    state.facil = { ...next, expiresAt: state.expiresAt };
-    saveFacil(boardId, state.facil);
-  }
+const facilStore = createFacilStore({
+  locks: navigator.locks,
+  name: facilKey(boardId),
+  load: () => loadFacil(boardId),
+  save: (facil) => saveFacil(boardId, { ...facil, expiresAt: state.expiresAt }),
+  // Test hook: an e2e test holds this tab between its read and its write.
+  pause: () => window.__facilDelay?.(),
+});
+const settled = () => facilStore?.settled() ?? Promise.resolve();
+
+function refreshFrom(stored) {
+  state.facil = stored;
   controls?.refresh();
 }
 
+// Every change to the stored link secrets goes through the store, so a secret another tab
+// replaced is never overwritten with an answer about the old one. Without Web Locks nothing
+// is stored.
+const refreshWritten = (written) =>
+  refreshFrom(written && { ...written, expiresAt: state.expiresAt });
+
+function updateFacil(change) {
+  if (!facilStore) return Promise.resolve();
+  return facilStore.update(change).then(refreshWritten);
+}
+
+// A change that can store secrets, tied to the epoch stored when its message arrived.
+function updateSecrets(change) {
+  if (!facilStore) return Promise.resolve();
+  return facilStore.updateSecrets(facilStore.epoch(), change).then(refreshWritten);
+}
+
 function dropFacil() {
-  clearFacil(boardId);
-  state.facil = null;
   state.secret = null;
-  controls?.refresh();
+  if (!facilStore) return Promise.resolve();
+  return facilStore.clear().then(refreshWritten);
 }
 
 function checkLinks() {
@@ -107,24 +134,31 @@ function onChecked(msg) {
   const sent = state.checks.get(msg.ref);
   if (!sent) return;
   state.checks.delete(msg.ref);
-  updateFacil((facil) => facil && applyChecked(facil, sent, msg));
+  noteGen(msg.linkGen);
+  updateSecrets((facil) => facil && applyChecked(facil, sent, msg));
 }
 
 function onBoard(board) {
+  noteGen(board.linkGen);
   updateFacil((facil) => facil && observe(facil, board.linkGen));
 }
 
 // A share refused `stale` carries the current generations; they move watermarks only.
 function onStaleShare(linkGen) {
-  updateFacil((facil) => observe(facil ?? normalise({}), linkGen));
+  noteGen(linkGen);
+  return updateSecrets((facil) => observe(facil ?? normalise({}), linkGen));
 }
 
-// The generation a share must name: the newest any tab has seen. The server refuses a
-// wrong one `stale`, so the floor of 1 only keeps the message well-formed.
-function teamGen() {
-  const facil = normalise(loadFacil(boardId)) ?? state.facil;
-  return Math.max(1, facil?.teamSeen ?? 0);
+// Generations only rise, so the newest per link is the highest.
+function noteGen(linkGen) {
+  const was = state.boardGen ?? {};
+  state.boardGen = {
+    team: Math.max(was.team ?? 0, linkGen.team ?? 0),
+    facilitator: Math.max(was.facilitator ?? 0, linkGen.facilitator ?? 0),
+  };
 }
+
+const teamGen = () => shareGen(loadFacil(boardId), state.boardGen);
 
 function onRoleRevoked() {
   dropFacil();
@@ -151,16 +185,19 @@ function remember({ participantToken, board }, first) {
   }
   state.expiresAt = board.expiresAt;
   const carried = first ? state.attempt?.secret?.facil : null;
-  if (carried) updateFacil((stored) => mergeFragment(stored, carried));
+  if (carried) updateSecrets((stored) => mergeFragment(stored, carried));
   onBoard(board);
   const createdAt = loadBoardInfo(boardId)?.createdAt ?? Date.now();
   saveBoardInfo(boardId, { name: board.name, expiresAt: board.expiresAt, createdAt });
 }
 
 // Losing the role clears only the facilitator secrets; the token still rejoins.
+const facilitatorIn = (team, id) => team.some((p) => p.id === id && p.isFacilitator);
+
 function renderTeamPanel(team) {
-  const isFacilitator = team.some((p) => p.id === state.me && p.isFacilitator);
-  if (!isFacilitator && loadFacil(boardId)) dropFacil();
+  const isFacilitator = facilitatorIn(team, state.me);
+  const holding = facilStore?.allowed() || hasSecrets(loadFacil(boardId));
+  if (!isFacilitator && holding) dropFacil();
   renderTeam(team, state.me, isFacilitator ? (person) => controls.removePerson(person) : null);
   return isFacilitator;
 }
@@ -171,20 +208,25 @@ function onWelcome(msg) {
   state.reconnects = 0;
   state.me = msg.participantId;
   state.checks.clear();
+  // Only a welcome as facilitator lets this tab store link secrets again after a clear.
+  if (facilitatorIn(msg.team, msg.participantId)) facilStore?.allow();
   remember(msg, first);
   renderBanner(msg.board);
   const isFacilitator = renderTeamPanel(msg.team);
   setStatus('live');
   showOnly('board-view');
   startBoard(msg, link);
-  if (isFacilitator) checkLinks();
+  if (isFacilitator) settled().then(checkLinks);
 }
 
 const HANDLERS = {
   welcome: onWelcome,
   team: (msg) => renderTeamPanel(msg.team),
   board: (msg) => onBoard(msg.board),
-  secrets: (msg) => updateFacil((facil) => applySecrets(facil, msg)),
+  secrets: (msg) => {
+    noteGen(msg.linkGen);
+    updateSecrets((facil) => applySecrets(facil, msg));
+  },
   links_checked: onChecked,
   error: (msg) => {
     if (msg.code === 'invalid') onInvalid();
@@ -256,17 +298,25 @@ function wireNameForm() {
   });
 }
 
+// A copy reads storage once, synchronously, so the clipboard write stays inside the click.
+// A secret not current in storage and on this tab's board is not copied.
+function readCopyable() {
+  const stored = normalise(loadFacil(boardId));
+  return { stored, can: copyable(stored, state.boardGen) };
+}
+
 function copyInvite(copied = 'Team link copied', failed) {
-  if (!usable(state.facil).team) return;
-  copyText(teamLink(boardId, state.facil.teamSecret), copied, failed);
+  const { stored, can } = readCopyable();
+  if (!can.team) return refreshFrom(stored);
+  return copyText(teamLink(boardId, stored.teamSecret), copied, failed);
 }
 
 function copyFacilitator(failed) {
-  const proven = usable(state.facil);
-  if (!proven.facilitator) return;
-  const { facilitatorSecret, teamSecret } = state.facil;
-  const link = facilitatorLink(boardId, facilitatorSecret, proven.team ? teamSecret : null);
-  copyText(link, 'Facilitator link copied. Keep it private.', failed);
+  const { stored, can } = readCopyable();
+  if (!can.facilitator) return refreshFrom(stored);
+  const team = can.team ? stored.teamSecret : null;
+  const link = facilitatorLink(boardId, stored.facilitatorSecret, team);
+  return copyText(link, 'Facilitator link copied. Keep it private.', failed);
 }
 
 function wirePanels() {
@@ -279,6 +329,11 @@ function wirePanels() {
     copyFacilitator,
     teamGen,
     onStaleShare,
+    settled,
+    linksSupported: facilStore !== null,
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === facilKey(boardId)) refreshFrom(normalise(loadFacil(boardId)));
   });
 }
 

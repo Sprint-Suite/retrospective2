@@ -11,21 +11,11 @@ const {
   menuItem,
   lockBoard,
   shareNewLink,
+  stored,
+  linksVerified,
 } = require('./helpers/boards');
 
 test.afterEach(closeContexts);
-
-const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
-
-// Waits until this browser has proven both stored links current.
-async function linksVerified(page, boardId) {
-  await expect
-    .poll(async () => {
-      const facil = await stored(page, `retro.facil.${boardId}`);
-      return facil?.facilitatorGen !== null && facil?.teamGen !== null;
-    })
-    .toBe(true);
-}
 
 // Makes every clipboard write fail until window.clipboardRefuses is set false.
 async function refuseClipboard(page) {

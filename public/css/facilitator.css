@@ -76,6 +76,14 @@
 .shell .fc-more {
   position: relative;
 }
+.shell .fc-note {
+  align-self: center;
+  color: var(--lp-muted);
+  font-size: 14px;
+}
+.shell .fc-note[hidden] {
+  display: none;
+}
 .shell .fc-menu {
   position: absolute;
   top: calc(100% + 6px);

@@ -4,9 +4,12 @@
 // link; Share new link only on a locked board without one. The server is the authority on
 // the role; these are hidden from everyone else.
 // Link secrets belong to the shell: `links()` says which links are proven current,
-// copyInvite / copyFacilitator copy them, teamGen() is the generation a share must name and
-// onStaleShare(linkGen) records the generations a `stale` refusal reports.
+// copyInvite / copyFacilitator copy them, teamGen() is the generation a share must name,
+// onStaleShare(linkGen) records the generations a `stale` refusal reports, and settled()
+// resolves once every stored-link change so far has been written. Without linksSupported
+// no link control shows.
 import { canMutate, isFacilitator } from '../board-state.js';
+import { linkControls } from '../model/links.js';
 import { showToast } from '../ui.js';
 import { confirmDialog } from './confirm.js';
 
@@ -56,6 +59,7 @@ const dom = () => ({
   menu: $('more-menu'),
   lock: $('lock-button'),
   issue: $('issue-link-button'),
+  unsupported: $('links-unsupported'),
   copyFacilitator: $('copy-facilitator-button'),
   regenerate: $('regenerate-button'),
 });
@@ -143,7 +147,7 @@ class FacilitatorPanel {
   }
 
   // The first reply carrying one of our refs settles it: a refusal shows why, a share or
-  // regenerate copies the link its `secrets` event just stored.
+  // regenerate copies the link once its `secrets` event is stored.
   answer(msg) {
     const type = msg.ref === undefined ? undefined : this.pending.get(msg.ref);
     if (type === undefined) return;
@@ -158,33 +162,34 @@ class FacilitatorPanel {
   }
 
   issued(type) {
-    if (type === 'share') this.copyInvite(...SHARED);
-    if (type === 'regenerate_facilitator') this.copyFacilitator(REGENERATED_UNCOPIED);
+    this.settled().then(() => {
+      if (type === 'share') this.copyInvite(...SHARED);
+      if (type === 'regenerate_facilitator') this.copyFacilitator(REGENERATED_UNCOPIED);
+    });
   }
 
   // Share stays shown when no proven team link is held, and its next request names the
   // generation just learned.
   staleShare(linkGen) {
-    this.onStaleShare(linkGen);
-    const next = this.links().team ? STALE_NEXT.invite : STALE_NEXT.share;
-    showToast(`${STALE_SHARE} ${next}`);
+    this.onStaleShare(linkGen).then(() => {
+      const next = this.links().team ? STALE_NEXT.invite : STALE_NEXT.share;
+      showToast(`${STALE_SHARE} ${next}`);
+    });
   }
 
   refresh() {
     const { state } = this;
     if (!state?.board) return;
     const shown = isFacilitator(state);
-    const { root, tidy, invite, share, lock, issue, copyFacilitator } = this.dom;
+    const { root, tidy, lock, unsupported } = this.dom;
     root.hidden = !shown;
     if (!shown) this.closeMenu();
     const { locked, tidyUndo } = state.board;
-    const usable = this.links();
     tidy.textContent = tidyUndo ? 'Undo tidy' : 'Tidy';
-    invite.hidden = !usable.team;
-    share.hidden = !locked || usable.team;
     lock.hidden = locked;
-    issue.hidden = !locked;
-    copyFacilitator.hidden = !usable.facilitator;
+    unsupported.hidden = this.linksSupported;
+    const visible = linkControls({ supported: this.linksSupported, locked, usable: this.links() });
+    for (const [name, show] of Object.entries(visible)) this.dom[name].hidden = !show;
     const offline = !canMutate(state);
     Object.values(this.dom).forEach((node) => {
       if (node instanceof HTMLButtonElement) node.disabled = offline;
@@ -192,7 +197,8 @@ class FacilitatorPanel {
   }
 }
 
-// options: { send, onBoardState, links, copyInvite, copyFacilitator, teamGen, onStaleShare }
+// options: { send, onBoardState, links, copyInvite, copyFacilitator, teamGen, onStaleShare,
+//   settled, linksSupported }
 export function wireFacilitator(options) {
   const panel = new FacilitatorPanel(options);
   options.onBoardState((state, msg) => panel.update(state, msg));

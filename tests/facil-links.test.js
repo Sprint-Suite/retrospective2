@@ -122,6 +122,7 @@ test('a secrets event with a null team secret clears it; a missing facil starts 
     facilitatorSecret: null,
     facilitatorGen: null,
     facilitatorSeen: 1,
+    epoch: 0,
   });
 });
 

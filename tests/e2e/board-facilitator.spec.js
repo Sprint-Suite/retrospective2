@@ -115,7 +115,12 @@ test('Regenerate drops the second facilitator back in as a member without contro
   await expect(teamMember(sam, 'Sam')).toContainText('Team Member');
   await expect(sam.locator('#facilitator-actions')).toBeHidden();
   await expect(sam.getByRole('button', { name: 'Start timer' })).toBeHidden();
-  expect(await stored(sam, `retro.facil.${links.boardId}`)).toBeNull();
+  await expect
+    .poll(async () => {
+      const facil = await stored(sam, `retro.facil.${links.boardId}`);
+      return [facil.facilitatorSecret, facil.teamSecret];
+    })
+    .toEqual([null, null]);
   await expect.poll(() => clipboard(page)).toMatch(/#f=/);
   expect(await clipboard(page)).not.toBe(links.facilitatorLink);
 });

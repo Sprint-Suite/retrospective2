@@ -130,21 +130,40 @@ test('members may not lock, share or check links', async () => {
   assert.equal(mSeen.includes('links_checked'), false);
 });
 
-// Both frames carry the team generation each sender last saw, so only the first can apply.
+// The replies echoing each of refs, from one socket; other events are skipped.
+async function answers(client, refs) {
+  const got = {};
+  while (Object.keys(got).length < refs.length) {
+    const msg = await client.next();
+    if (refs.includes(msg.ref)) got[msg.ref] = msg;
+  }
+  return got;
+}
+
+// Both frames name the team generation each sender last saw, so whichever the server reads
+// first issues the link and the other is refused stale.
 async function racedShares(first, second) {
   first.send({ type: 'share', ref: 'p1', teamGen: 2 });
   second.send({ type: 'share', ref: 'p2', teamGen: 2 });
-  const issued = await nextOfType(first, 'secrets');
-  const refused = await nextOfType(second, 'refused');
-  return { issued, refused };
+  const replies =
+    first === second
+      ? await answers(first, ['p1', 'p2'])
+      : { ...(await answers(first, ['p1'])), ...(await answers(second, ['p2'])) };
+  const all = Object.values(replies);
+  return {
+    issued: all.filter((m) => m.type === 'secrets'),
+    refused: all.filter((m) => m.type === 'refused'),
+  };
 }
 
 function assertOneIssued(board, issued, refused) {
-  assert.equal(issued.ref, 'p1');
-  assert.deepEqual(refused, {
+  assert.equal(issued.length, 1);
+  assert.equal(refused.length, 1);
+  assert.notEqual(issued[0].ref, refused[0].ref);
+  assert.deepEqual(refused[0], {
     type: 'refused',
     code: 'stale',
-    ref: 'p2',
+    ref: refused[0].ref,
     linkGen: { team: 3, facilitator: 1 },
   });
   assert.equal(getBoard(env.db, board.id).team_gen, 3);
@@ -160,7 +179,7 @@ test('two facilitators sharing from the same generation issue exactly one link',
   assert.equal(kinds.filter((k) => k === 'link_issued').length, 1);
   const fresh = await hello(env.url, {
     boardId: board.id,
-    teamSecret: issued.teamSecret,
+    teamSecret: issued[0].teamSecret,
     name: 'Newt',
   });
   assert.equal(fresh.reply.type, 'welcome');

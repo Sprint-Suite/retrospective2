@@ -86,6 +86,18 @@ async function shareNewLink(page) {
   return clipboard(page);
 }
 
+const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+
+// Waits until this browser has proven both stored links current.
+async function linksVerified(page, boardId) {
+  await expect
+    .poll(async () => {
+      const facil = await stored(page, `retro.facil.${boardId}`);
+      return facil?.facilitatorGen !== null && facil?.teamGen !== null;
+    })
+    .toBe(true);
+}
+
 module.exports = {
   createBoard,
   joinWithName,
@@ -99,4 +111,6 @@ module.exports = {
   menuItem,
   lockBoard,
   shareNewLink,
+  stored,
+  linksVerified,
 };
