@@ -73,6 +73,16 @@
   font-size: 13px;
   font-weight: 600;
 }
+.shell .fc-timer {
+  position: relative;
+}
+.shell .fc-timer-form .fc-error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin: 4px 0 0;
+  white-space: nowrap;
+}
 .shell .fc-more {
   position: relative;
 }

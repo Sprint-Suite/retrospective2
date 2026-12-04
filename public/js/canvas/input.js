@@ -52,20 +52,30 @@ function onKey(ctl, event) {
   if (event.key === 'Escape' && !inTextField(event.target)) ctl.fit();
 }
 
-// A pointer-down on empty board (nothing listening under it) starts a pan.
+// Movement before a press on empty board becomes a pan; below it, the press stays a click.
+const PAN_SLOP = 4;
+
+// A pointer-down on empty board (nothing listening under it) starts a pan. The pointer is
+// captured only once it moves, because capture hides the pointer-up from Konva and a plain
+// click on empty board must still reach it to clear the selection.
 function wirePan(ctl, container, hitTest) {
   let pan = null;
   container.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || hitTest(localPoint(container, event))) return;
     pan = { id: event.pointerId, from: localPoint(container, event), view: ctl.view() };
-    container.setPointerCapture(event.pointerId);
     container.style.cursor = 'grabbing';
   });
   container.addEventListener('pointermove', (event) => {
     if (!pan || event.pointerId !== pan.id) return;
     const at = localPoint(container, event);
     const { view, from } = pan;
-    ctl.jump({ ...view, x: view.x - (at.x - from.x), y: view.y - (at.y - from.y) });
+    const dx = at.x - from.x;
+    const dy = at.y - from.y;
+    if (!pan.captured && Math.hypot(dx, dy) < PAN_SLOP) return;
+    ctl.jump({ ...view, x: view.x - dx, y: view.y - dy });
+    if (pan.captured) return;
+    pan.captured = true;
+    container.setPointerCapture(event.pointerId);
   });
   const end = (event) => {
     if (!pan || event.pointerId !== pan.id) return;

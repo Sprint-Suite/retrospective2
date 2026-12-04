@@ -102,3 +102,14 @@ test('a deleted source shows as deleted, and a link line brings its source into 
     })
     .toBe(true);
 });
+
+test('a click on empty board clears the selection and hides its menu', async ({ page }) => {
+  await seededBoard(page, 'Click away');
+  const edit = page.getByRole('button', { name: 'Edit', exact: true });
+  await select(page, '#1');
+  await expect(edit).toBeVisible();
+
+  const empty = await toClient(page, { x: 640, y: 300 });
+  await page.mouse.click(empty.x, empty.y);
+  await expect(edit).toBeHidden();
+});

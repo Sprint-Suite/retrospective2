@@ -60,11 +60,9 @@ class TimerPanel {
 
   wire() {
     const { toggle, reset, add, edit, form, input, mute } = this.dom;
-    toggle.addEventListener('click', () => {
-      this.act(this.phase === 'running' ? 'pause' : 'start');
-    });
-    reset.addEventListener('click', () => this.act('reset'));
-    add.addEventListener('click', () => this.act('add_minute'));
+    toggle.addEventListener('click', () => this.toggle());
+    reset.addEventListener('click', () => this.control('reset'));
+    add.addEventListener('click', () => this.control('add_minute'));
     edit.addEventListener('click', () => this.openForm());
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -82,6 +80,21 @@ class TimerPanel {
 
   act(action, extra = {}) {
     this.send({ type: 'timer', action, ...extra });
+  }
+
+  // A control used while the length form is open closes it, so the clock shows the result.
+  control(action) {
+    this.closeForm();
+    this.act(action);
+  }
+
+  // Play with a valid length typed sets it first; anything else in the box is dropped and the
+  // timer runs from its set length.
+  toggle() {
+    if (this.phase === 'running') return this.control('pause');
+    const typed = this.dom.form.hidden ? null : parseClock(this.dom.input.value);
+    if (typed !== null) this.act('set', { durationMs: typed });
+    return this.control('start');
   }
 
   // A welcome resets the chime history, so a timer that ended while away stays silent.
@@ -131,7 +144,7 @@ class TimerPanel {
 
   openForm() {
     const { form, input, error, edit } = this.dom;
-    input.value = edit.textContent;
+    input.value = formatClock(this.state.board.timer.durationMs);
     error.hidden = true;
     form.hidden = false;
     edit.hidden = true;
