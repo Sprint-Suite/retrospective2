@@ -81,7 +81,7 @@ Run maintenance from the app directory as the service user, passing the database
 
 ```bash
 cd /var/www/retrospective
-sudo -u retrospective WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db node scripts/db-maintenance.js sweep
+sudo -u retrospective env WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db node scripts/db-maintenance.js sweep
 ```
 
 Commands are `migrate`, `sweep`, `vacuum` and `counters`. Maintenance tolerates the running service holding the database.
@@ -213,22 +213,46 @@ curl http://127.0.0.1:3001/health
 
 ## Cutover from the card app
 
-The box runs the old card app. Its unit names and database path are not assumed: step 1 finds them. Work in one `ssh ionos` session so the shell variables survive; if the session drops, redo the variable lines. Run one command at a time and read each result before the next. Do not start until the new code is merged to `main`.
+The box runs the old card app. Its unit names, database path and nginx site are not assumed: step 1 finds them and later steps save them to the backup directory, so Rollback and Removal never depend on state that has changed.
 
-**1. Find every writer.** List the old units, then the old database and anything holding it:
+**Outage window.** The old app is down from step 2 until step 8 passes. Choose a quiet time. Work in one `ssh ionos` session so shell variables survive; if the session drops, re-derive them with the one-line commands shown at the start of each later section. Run one command at a time and read each result before the next. Do not start until the new code is merged to `main`.
+
+**1. Find every writer, the database and the nginx site.** The old units, including timers:
 
 ```bash
-OLD_UNITS=$(systemctl list-units 'retro*' --all --plain --no-legend | awk '{print $1}' | grep '\.service$'); echo "$OLD_UNITS"
+OLD_UNITS=$(systemctl list-units 'retro*' --all --plain --no-legend | awk '{print $1}' | grep -E '\.(service|timer)$'); echo "$OLD_UNITS"
+```
+
+Look for drop-ins and the old database path in the unit text:
+
+```bash
+systemctl cat $OLD_UNITS
 ```
 
 ```bash
 OLD_DB=$(sudo find /var/www /var/lib /opt /srv -name 'retros.db' 2>/dev/null); echo "$OLD_DB"
 ```
 
-`OLD_DB` must be exactly one path. If it is empty or several, read the units (`systemctl cat $OLD_UNITS`) to find the real one and set `OLD_DB` from that output before going on. Then see who holds it:
+`OLD_DB` must be exactly one path. If it is empty or several, use the unit text to find the real one and set `OLD_DB` from that output before going on. See who holds the database:
 
 ```bash
 sudo fuser -v "$OLD_DB" "$OLD_DB-wal" "$OLD_DB-shm"
+```
+
+The nginx site must be exactly one file; halt if it prints none or several:
+
+```bash
+grep -ls 'server_name.*sprintretro' /etc/nginx/sites-enabled/*
+```
+
+```bash
+SITE=$(grep -ls 'server_name.*sprintretro' /etc/nginx/sites-enabled/*); echo "$SITE"
+```
+
+`sqlite3` is needed for the snapshot. Install it now, before the outage, if it is missing:
+
+```bash
+command -v sqlite3 || sudo apt-get install -y sqlite3
 ```
 
 **2. Stop and disable each writer, then confirm nothing holds the files.**
@@ -253,33 +277,79 @@ BK=/var/backups/retrospective-cutover-$(date +%F); sudo install -d -m 700 -o roo
 date -d '+30 days' +%F | sudo tee "$BK/REMOVE-AFTER"
 ```
 
+**4. Save everything Rollback and Removal need.** Each value is written at this step; nothing later depends on the old units still being listed.
+
+```bash
+echo "$OLD_UNITS" | sudo tee "$BK/old-units"
+```
+
 ```bash
 echo "$OLD_DB" | sudo tee "$BK/old-db-path"
 ```
 
-**4. Record the old commit and copy the old unit files and env.**
-
 ```bash
-OLD_COMMIT=$(git -C /var/www/retrospective rev-parse HEAD); echo "$OLD_COMMIT" | sudo tee "$BK/old-commit"
+echo "$SITE" | sudo tee "$BK/nginx-site-path"
 ```
 
 ```bash
-for u in $OLD_UNITS; do sudo cp "$(systemctl show -p FragmentPath --value $u)" "$BK/"; done; ls "$BK"
+sudo cp -L "$SITE" "$BK/nginx-site"
+```
+
+```bash
+stat -c '%U:%G' "$OLD_DB" | sudo tee "$BK/old-db-owner"
+```
+
+```bash
+stat -c '%a' "$OLD_DB" | sudo tee "$BK/old-db-mode"
+```
+
+```bash
+stat -c '%U:%G' /var/www/retrospective/.env | sudo tee "$BK/old-env-owner"
+```
+
+```bash
+stat -c '%a' /var/www/retrospective/.env | sudo tee "$BK/old-env-mode"
 ```
 
 ```bash
 sudo cp /var/www/retrospective/.env "$BK/old.env"
 ```
 
-Also copy the old nginx site file for sprintretro.uk into `$BK` (find it with `grep -l sprintretro /etc/nginx/sites-enabled/*` and copy the file it names; use `sudo cp -L`).
+```bash
+OLD_COMMIT=$(git -C /var/www/retrospective rev-parse HEAD); echo "$OLD_COMMIT" | sudo tee "$BK/old-commit"
+```
 
-**5. Take a consistent snapshot and check it.** With the writers stopped:
+```bash
+git -C /var/www/retrospective status --porcelain | sudo tee "$BK/old-git-status"
+```
+
+```bash
+git -C /var/www/retrospective diff | sudo tee "$BK/old-git.diff" >/dev/null
+```
+
+The `old-git-status` output above must be empty. If the old checkout has local changes, stop and decide what to do with them before step 6.
+
+Copy the old unit files:
+
+```bash
+for u in $OLD_UNITS; do sudo cp "$(systemctl show -p FragmentPath --value $u)" "$BK/"; done
+```
+
+Move any drop-in directories aside into the backup, so they do not apply to the new unit:
+
+```bash
+for u in $OLD_UNITS; do if sudo test -d "/etc/systemd/system/$u.d"; then sudo mv "/etc/systemd/system/$u.d" "$BK/"; fi; done
+```
+
+```bash
+sudo ls -l "$BK"
+```
+
+**5. Take a consistent snapshot and check it.** The writers are stopped, so the snapshot is a single self-contained file:
 
 ```bash
 sudo sqlite3 "$OLD_DB" ".backup $BK/retros.db"
 ```
-
-If `sqlite3` is not installed, copy the main file with its `-wal` and `-shm` together instead (only after step 2): `sudo cp "$OLD_DB" "$OLD_DB-wal" "$OLD_DB-shm" "$BK/"` (skip a name that does not exist).
 
 ```bash
 sudo sqlite3 "$BK/retros.db" 'PRAGMA integrity_check;'
@@ -288,19 +358,41 @@ sudo sqlite3 "$BK/retros.db" 'PRAGMA integrity_check;'
 It must print `ok`. Then lock the files down:
 
 ```bash
-sudo chmod 600 "$BK"/*; sudo ls -l "$BK"
+sudo find "$BK" -type f -exec chmod 600 {} +
 ```
 
-**6. Pull the new code.** Check the remote first; it must be `https://github.com/Sprint-Suite/retrospective2.git`:
+```bash
+sudo ls -l "$BK"
+```
+
+**6. Pull the new code.** Check the remote; it must be `https://github.com/Sprint-Suite/retrospective2.git`:
 
 ```bash
 git -C /var/www/retrospective remote -v
 ```
 
-If it differs: `git -C /var/www/retrospective remote set-url origin https://github.com/Sprint-Suite/retrospective2.git`. Then:
+If it differs, fix it with `git -C /var/www/retrospective remote set-url origin https://github.com/Sprint-Suite/retrospective2.git`. Then, running as your login user:
 
 ```bash
-cd /var/www/retrospective && git fetch origin && git checkout main && git pull --ff-only
+cd /var/www/retrospective
+```
+
+```bash
+git status --porcelain
+```
+
+That must print nothing. Then:
+
+```bash
+git fetch origin
+```
+
+```bash
+git checkout main
+```
+
+```bash
+git pull --ff-only
 ```
 
 ```bash
@@ -310,10 +402,14 @@ npm ci --omit=dev
 Check the service user and database directory exist (see Server Setup if they do not):
 
 ```bash
-id retrospective && ls -ld /var/lib/retrospective
+id retrospective
 ```
 
-**7. Write the new `.env`** from fresh values held in shell variables. Values are plain (see Server Setup). Enter the Turnstile keys without echo:
+```bash
+ls -ld /var/lib/retrospective
+```
+
+**7. Write the new `.env`** from values held in shell variables. Values are plain (see Server Setup). Enter the Turnstile keys without echo:
 
 ```bash
 read -rp 'Turnstile site key: ' TS_SITE
@@ -324,11 +420,23 @@ read -rsp 'Turnstile secret key: ' TS_SECRET; echo
 ```
 
 ```bash
-printf '%s\n' NODE_ENV=production PORT=3001 PUBLIC_ORIGIN=https://sprintretro.uk "TURNSTILE_SITE_KEY=$TS_SITE" "TURNSTILE_SECRET_KEY=$TS_SECRET" TURNSTILE_EXPECTED_HOSTNAME=sprintretro.uk WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db | sudo tee /var/www/retrospective/.env >/dev/null
+printf '%s\n' NODE_ENV=production PORT=3001 PUBLIC_ORIGIN=https://sprintretro.uk TURNSTILE_EXPECTED_HOSTNAME=sprintretro.uk | sudo tee /var/www/retrospective/.env >/dev/null
 ```
 
 ```bash
-sudo chown root:retrospective /var/www/retrospective/.env; sudo chmod 640 /var/www/retrospective/.env; unset TS_SECRET
+printf '%s\n' "TURNSTILE_SITE_KEY=$TS_SITE" "TURNSTILE_SECRET_KEY=$TS_SECRET" WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db | sudo tee -a /var/www/retrospective/.env >/dev/null
+```
+
+```bash
+sudo chown root:retrospective /var/www/retrospective/.env
+```
+
+```bash
+sudo chmod 640 /var/www/retrospective/.env
+```
+
+```bash
+unset TS_SECRET
 ```
 
 **8. Install the unit and start it.**
@@ -338,7 +446,11 @@ sudo cp /var/www/retrospective/deploy/systemd/retrospective.service /etc/systemd
 ```
 
 ```bash
-sudo systemctl daemon-reload; sudo systemctl enable --now retrospective
+sudo systemctl daemon-reload
+```
+
+```bash
+sudo systemctl enable --now retrospective
 ```
 
 ```bash
@@ -347,39 +459,123 @@ curl -s -w '\n' http://127.0.0.1:3001/health
 
 It must print `{"ok":true}`. If not, read `sudo journalctl -u retrospective -n 50 --no-pager` and use Rollback.
 
-**9. Point nginx at the new config.** Replace the existing sprintretro.uk site file (the one copied in step 4; call its path `SITE`) with the repo file, let certbot restore TLS and the redirect, then test and reload:
+**9. Point nginx at the new app.** The existing site file is managed by certbot and holds the TLS lines. Edit it in place; leave the TLS lines alone and do not run certbot. See whether the WebSocket `map` already exists anywhere:
 
 ```bash
-SITE=$(grep -l sprintretro /etc/nginx/sites-enabled/* | head -n 1); echo "$SITE"
+grep -rn connection_upgrade /etc/nginx/
+```
+
+Open the site file:
+
+```bash
+sudo nano "$SITE"
+```
+
+In the `server` block that serves `sprintretro.uk` on 443, make it match the repo reference `deploy/nginx/retrospective.conf`: a `location /ws` and a `location /`, both with `proxy_pass http://127.0.0.1:3001;` and these lines:
+
+```nginx
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For "";
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+`/ws` additionally gets:
+
+```nginx
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection $connection_upgrade;
+proxy_read_timeout 3600;
+```
+
+Add the `map` block from the reference file above the `server` blocks only if the grep found no existing `connection_upgrade` map. Then test, and reload only if the test passes:
+
+```bash
+sudo nginx -t
 ```
 
 ```bash
-sudo cp -L /var/www/retrospective/deploy/nginx/retrospective.conf "$SITE"
+sudo systemctl reload nginx
 ```
 
-```bash
-sudo certbot install --nginx --cert-name sprintretro.uk -d sprintretro.uk -d www.sprintretro.uk --redirect
-```
-
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-**10. Smoke test on `https://sprintretro.uk`:** create a board, join from a second browser, add a note, export, then Delete now. Also confirm `http://sprintretro.uk` and `https://www.sprintretro.uk` land on the HTTPS apex.
+**10. Smoke test on `https://sprintretro.uk`:** create a board, join from a second browser, add a note, export, then Delete now. Confirm `http://sprintretro.uk` and `https://www.sprintretro.uk` both land on the HTTPS apex.
 
 ### Rollback
 
-Rollback uses the artefacts in `$BK`: the recorded commit (`old-commit`), the old unit files, the old nginx site file and the snapshot `retros.db`.
+Rollback uses only what step 4 saved in the backup directory. Re-derive the variables first:
+
+```bash
+BK=$(ls -d /var/backups/retrospective-cutover-*); echo "$BK"
+```
+
+```bash
+OLD_UNITS=$(sudo cat "$BK/old-units"); OLD_DB=$(sudo cat "$BK/old-db-path"); SITE=$(sudo cat "$BK/nginx-site-path"); echo "$OLD_UNITS $OLD_DB $SITE"
+```
+
+Stop the new app:
 
 ```bash
 sudo systemctl disable --now retrospective
 ```
 
+Restore nginx, test, then reload:
+
 ```bash
-git -C /var/www/retrospective checkout "$(sudo cat $BK/old-commit)"
+sudo cp "$BK/nginx-site" "$SITE"
 ```
 
-Restore the old nginx site file from `$BK` over `$SITE`, then `sudo nginx -t && sudo systemctl reload nginx`. Restore the old `.env` (`sudo cp "$BK/old.env" /var/www/retrospective/.env`), reinstall each old unit file from `$BK` into `/etc/systemd/system/`, and run `sudo systemctl daemon-reload`. Remove any stale `-wal` and `-shm` at the old path, then restore the snapshot:
+```bash
+sudo nginx -t
+```
+
+```bash
+sudo systemctl reload nginx
+```
+
+Check out the old commit and reinstall its dependencies as your login user, as in step 6:
+
+```bash
+git -C /var/www/retrospective checkout "$(sudo cat "$BK/old-commit")"
+```
+
+```bash
+cd /var/www/retrospective
+```
+
+```bash
+npm ci --omit=dev
+```
+
+Restore the old `.env` with its original owner and mode:
+
+```bash
+sudo cp "$BK/old.env" /var/www/retrospective/.env
+```
+
+```bash
+sudo chown "$(sudo cat "$BK/old-env-owner")" /var/www/retrospective/.env
+```
+
+```bash
+sudo chmod "$(sudo cat "$BK/old-env-mode")" /var/www/retrospective/.env
+```
+
+Restore the old unit files and drop-in directories, then reload systemd:
+
+```bash
+for u in $OLD_UNITS; do sudo cp "$BK/$u" /etc/systemd/system/; done
+```
+
+```bash
+for d in $(sudo find "$BK" -maxdepth 1 -name '*.d'); do sudo cp -a "$d" /etc/systemd/system/; done
+```
+
+```bash
+sudo systemctl daemon-reload
+```
+
+Remove any stale `-wal` and `-shm`, restore the snapshot, and restore its owner and mode:
 
 ```bash
 sudo rm -f "$OLD_DB-wal" "$OLD_DB-shm"
@@ -389,7 +585,15 @@ sudo rm -f "$OLD_DB-wal" "$OLD_DB-shm"
 sudo cp "$BK/retros.db" "$OLD_DB"
 ```
 
-Restore the file's original owner and mode (`ls -l` shows them on the other files in that directory; use `chown`/`chmod` to match), then start the old units:
+```bash
+sudo chown "$(sudo cat "$BK/old-db-owner")" "$OLD_DB"
+```
+
+```bash
+sudo chmod "$(sudo cat "$BK/old-db-mode")" "$OLD_DB"
+```
+
+Start the old units:
 
 ```bash
 sudo systemctl enable --now $OLD_UNITS
@@ -399,11 +603,29 @@ Boards created in the new app stay in `/var/lib/retrospective/whiteboard.db` and
 
 ### Removal after 30 days
 
-On or after the date in `$BK/REMOVE-AFTER`, delete the whole backup directory, the old database and its `-wal`/`-shm`, and any copy made during the cutover (for example in `/tmp` or a home directory):
+Run this only if the cutover stood. After a rollback `$OLD_DB` is the live database and must not be deleted. Re-derive the variables:
 
 ```bash
-BK=$(ls -d /var/backups/retrospective-cutover-*); echo "$BK"; OLD_DB=$(sudo cat "$BK/old-db-path"); echo "$OLD_DB"
+BK=$(ls -d /var/backups/retrospective-cutover-*); echo "$BK"
 ```
+
+```bash
+OLD_DB=$(sudo cat "$BK/old-db-path"); sudo cat "$BK/REMOVE-AFTER"
+```
+
+Guard 1: every old unit must report `disabled`:
+
+```bash
+for u in $(sudo cat "$BK/old-units"); do systemctl is-enabled "$u"; done
+```
+
+Guard 2: the new app must answer:
+
+```bash
+curl -s -w '\n' http://127.0.0.1:3001/health
+```
+
+If any old unit is not `disabled` or the health check does not print `{"ok":true}`, stop: do not remove anything. Otherwise, on or after the `REMOVE-AFTER` date, delete the whole backup directory, the original old database with its `-wal` and `-shm`, and any copy made during the cutover (for example in `/tmp` or a home directory):
 
 ```bash
 sudo rm -rf "$BK" "$OLD_DB" "$OLD_DB-wal" "$OLD_DB-shm"
