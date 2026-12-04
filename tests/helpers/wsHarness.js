@@ -164,10 +164,14 @@ function spy(client) {
   return seen;
 }
 
-// A refused round trip drains, and proves the arrival of, every earlier event to this socket.
+// A read-only round trip drains, and proves the arrival of, every earlier event to this
+// socket: facilitators get links_checked, members a forbidden refusal.
 async function sync(client) {
-  client.send({ type: 'untidy', ref: 'sync' });
-  await nextOfType(client, 'refused');
+  client.send({ type: 'check_links', ref: 'sync' });
+  for (;;) {
+    const msg = await client.next();
+    if (msg.ref === 'sync' && (msg.type === 'links_checked' || msg.type === 'refused')) return;
+  }
 }
 
 // Sends msg with a ref and asserts it is refused with code, echoing the ref.
@@ -181,7 +185,11 @@ async function refusedWith(client, msg, code) {
 // A client frame must be masked; a zero mask leaves the payload as-is.
 function maskedTextFrame(text) {
   const payload = Buffer.from(text);
-  return Buffer.concat([Buffer.from([0x81, 0x80 | payload.length, 0, 0, 0, 0]), payload]);
+  const short = payload.length < 126;
+  const length = short
+    ? [0x80 | payload.length]
+    : [0x80 | 126, payload.length >> 8, payload.length & 0xff];
+  return Buffer.concat([Buffer.from([0x81, ...length, 0, 0, 0, 0]), payload]);
 }
 
 // A raw socket that completes the handshake but never answers a close frame.
@@ -208,7 +216,9 @@ function rawClient(url, address) {
     });
   const upgraded = until('\r\n\r\n').then(() => received.toString().split('\r\n')[0]);
   const sendText = (text) => socket.write(maskedTextFrame(text));
-  return { socket, closed, upgraded, until, sendText, received: () => received };
+  // One write, so the server reads every frame in the same chunk.
+  const sendTexts = (texts) => socket.write(Buffer.concat(texts.map(maskedTextFrame)));
+  return { socket, closed, upgraded, until, sendText, sendTexts, received: () => received };
 }
 
 module.exports = {

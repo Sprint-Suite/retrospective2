@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { listActivity } = require('../lib/activity');
 const { getItem } = require('../lib/items');
 const { isFacilitator, getBoard } = require('../lib/boards');
+const { matchesHash } = require('../lib/secrets');
 const {
   startServer,
   makeBoard,
@@ -139,10 +140,11 @@ test('a members regenerate is forbidden', async () => {
   assert.equal(getBoard(env.db, board.id).facilitator_gen, 1);
 });
 
-// The raw socket ignores the close frame, so its frame really is sent after the removal.
+// A hold taken before the removal is released by it; one arriving after is dropped.
 test('a removed facilitators second socket can change nothing and gets no secrets', async () => {
   const { board, a } = await room();
   const b = await joinBoard(env, board, { as: 'facilitator', name: 'Bo' });
+  const [note] = seedItems(env, board, 1);
   const raw = rawClient(env.url);
   raw.socket.on('error', () => {});
   await raw.upgraded;
@@ -154,13 +156,93 @@ test('a removed facilitators second socket can change nothing and gets no secret
   raw.sendText(JSON.stringify(rejoinMsg));
   await raw.until('welcome');
   a.send({ type: 'remove_participant', participantId: b.id, ref: 'x1' });
-  await nextOfType(a, 'secrets');
-  raw.sendText(JSON.stringify({ type: 'lock' }));
+  raw.sendText(JSON.stringify({ type: 'hold', itemId: note.id }));
   await raw.closed;
   const bSeen = await collectUntil(b, 'error');
   assert.equal(types(bSeen).includes('secrets'), false);
   assert.equal(raw.received().includes('secrets'), false);
-  assert.equal(getBoard(env.db, board.id).locked, 0);
-  const kinds = listActivity(env.db, board.id).map((e) => e.kind);
-  assert.equal(kinds.includes('locked'), false);
+  a.send({ type: 'hold', itemId: note.id, ref: 'h1' });
+  const answer = await nextOfType(a, 'held').catch(() => null);
+  assert.equal(answer?.ref, 'h1');
+});
+
+// The bad frame closes the socket while the hold behind it, in the same chunk, is still
+// being read: only the closing-socket check stops it.
+test('a frame read after its socket started closing changes nothing', async () => {
+  const { board, a } = await room();
+  const [note] = seedItems(env, board, 1);
+  const raw = rawClient(env.url);
+  raw.socket.on('error', () => {});
+  await raw.upgraded;
+  raw.sendText(
+    JSON.stringify({ type: 'hello', boardId: board.id, teamSecret: board.team, name: 'Raw' }),
+  );
+  await raw.until('welcome');
+  raw.sendTexts(['{"type":"bogus"}', JSON.stringify({ type: 'hold', itemId: note.id })]);
+  await raw.closed;
+  a.send({ type: 'hold', itemId: note.id, ref: 'h1' });
+  const answer = await nextOfType(a, 'held').catch(() => null);
+  assert.equal(answer?.ref, 'h1');
+});
+
+// A facilitator on a raw socket: its frames are written at once, uncompressed.
+async function rawFacilitator(board, name) {
+  const raw = rawClient(env.url);
+  raw.socket.on('error', () => {});
+  await raw.upgraded;
+  const hi = { type: 'hello', boardId: board.id, facilitatorSecret: board.facilitator, name };
+  raw.sendText(JSON.stringify(hi));
+  await raw.until('"type":"welcome"');
+  const [, id] = /"participantId":"([\w-]{22})"/.exec(raw.received().toString());
+  return Object.assign(raw, { id, text: () => raw.received().toString() });
+}
+
+// Both frames are written before either is answered; the one the server reads first wins,
+// and the loser's socket is gone before its frame is handled.
+async function race(board, frames) {
+  const a = await rawFacilitator(board, 'Al');
+  const b = await rawFacilitator(board, 'Bea');
+  a.sendText(JSON.stringify(frames.a(b)));
+  b.sendText(JSON.stringify(frames.b(a)));
+  const loser = await Promise.race([a.closed.then(() => a), b.closed.then(() => b)]);
+  return { a, b, loser, winner: loser === a ? b : a };
+}
+
+const isRemoved = (id) =>
+  env.db.prepare('SELECT removed FROM participants WHERE id = ?').get(id).removed === 1;
+const removals = (board) => listActivity(env.db, board.id).filter((e) => e.kind === 'removed');
+
+test('two facilitators removing each other at once: exactly one survives', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const remove = (other) => ({ type: 'remove_participant', participantId: other.id, ref: 'r1' });
+  const { winner, loser } = await race(board, { a: remove, b: remove });
+  await winner.until('"ref":"r1"');
+  assert.ok(loser.text().includes('"code":"removed"'));
+  assert.equal(isFacilitator(env.db, winner.id), true);
+  assert.equal(isFacilitator(env.db, loser.id), false);
+  assert.deepEqual([isRemoved(winner.id), isRemoved(loser.id)], [false, true]);
+  assert.equal(removals(board).length, 1);
+  assert.equal(getBoard(env.db, board.id).facilitator_gen, 2);
+});
+
+test('remove racing regenerate: whichever commits first wins, and the other changes nothing', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const { a, b, winner, loser } = await race(board, {
+    a: (other) => ({ type: 'remove_participant', participantId: other.id, ref: 'r1' }),
+    b: () => ({ type: 'regenerate_facilitator', ref: 'r1' }),
+  });
+  await winner.until('"type":"secrets"');
+  await winner.until('"ref":"r1"');
+  const [, secret] = /"facilitatorSecret":"([\w-]{43})"/.exec(winner.text());
+  const after = getBoard(env.db, board.id);
+  assert.equal(after.facilitator_gen, 2);
+  assert.equal(matchesHash(secret, after.facilitator_hash), true);
+  assert.deepEqual(
+    [winner, loser].map((c) => isFacilitator(env.db, c.id)),
+    [true, false],
+  );
+  const removedB = winner === a;
+  assert.ok(loser.text().includes(removedB ? '"code":"removed"' : '"code":"role_revoked"'));
+  assert.deepEqual([isRemoved(a.id), isRemoved(b.id)], [false, removedB]);
+  assert.equal(removals(board).length, removedB ? 1 : 0);
 });

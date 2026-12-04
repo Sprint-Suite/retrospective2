@@ -10,6 +10,7 @@ const {
   nextOfType,
   collectUntil,
   seedItems,
+  sync,
 } = require('./helpers/wsHarness');
 
 let env;
@@ -188,4 +189,14 @@ test('two facilitators undoing back to back: one succeeds, one gets no_undo', as
     nextOfType(g, 'refused').catch(() => null),
   ]);
   assert.equal([a, b].filter((r) => r?.code === 'no_undo').length, 1);
+});
+
+test('the harness sync leaves a tidy undoable', async () => {
+  const { board, f, m } = await room();
+  await tidied(f, m);
+  await Promise.all([sync(f), sync(m)]);
+  const { tidy_undo: undo } = env.db
+    .prepare('SELECT tidy_undo FROM boards WHERE id = ?')
+    .get(board.id);
+  assert.notEqual(undo, null);
 });

@@ -33,6 +33,24 @@ test('an item already at its slot is omitted', () => {
   );
 });
 
+test('interleaved Keep and Stop notes each fill their own column from slot 0', () => {
+  const keep = (id) => note(id, 50, 300);
+  const stop = (id) => note(id, 450, 300);
+  const items = [stop('s1'), keep('k1'), stop('s2'), keep('k2'), stop('s3')];
+  assert.deepEqual(tidyLayout(items), [
+    note('s1', 413, 72),
+    note('k1', 13, 72),
+    note('s2', 607, 72),
+    note('k2', 207, 72),
+    note('s3', 413, 218),
+  ]);
+});
+
+test('an omitted item at slot 0 still counts, so the next one takes slot 1', () => {
+  const items = [note('a', 13, 72), note('x', 450, 10), note('b', 50, 300)];
+  assert.deepEqual(tidyLayout(items), [note('x', 413, 72), note('b', 207, 72)]);
+});
+
 test('clearTidyUndo reports whether there was an undo', () => {
   const db = openDb(':memory:');
   const { id } = createBoard(db, { name: 'B', teamHash: 'a', facilitatorHash: 'b', now: 1 });
