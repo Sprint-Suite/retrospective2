@@ -36,6 +36,10 @@ export function openEditor(item, ref) {
 
 export const isDirty = (editor) => editor.draft !== editor.opened;
 
+// Text not yet known to be saved: a dirty draft, or a save with no reply even if the
+// draft has since been typed back to the opened text. Such an editor is never replaced.
+export const unsaved = (editor) => editor !== null && (isDirty(editor) || editor.pending !== null);
+
 // Back to editable with a notice; the draft is kept and any save is forgotten.
 const reopened = (editor, notice, gone = editor.gone) => ({
   ...editor,
@@ -49,10 +53,10 @@ const reopened = (editor, notice, gone = editor.gone) => ({
 // Whether the server may still hold this editor's lease.
 const mayHoldLease = (editor) => editor.phase !== 'offline' && !editor.gone;
 
-// What opening `item` does. A dirty draft is never replaced: the same note is kept as it
-// is, another note is refused. A clean one is swapped for the item at its latest version.
+// What opening `item` does. An unsaved editor is never replaced: the same note is kept as
+// it is, another note is refused. A clean one is swapped for the item at its latest version.
 export function editorOpening(editor, item, ref) {
-  if (editor === null || !isDirty(editor)) {
+  if (!unsaved(editor)) {
     const release = editor && editor.itemId !== item.id && mayHoldLease(editor);
     const send = release ? [{ type: 'edit_end', itemId: editor.itemId }] : [];
     return {
@@ -136,6 +140,7 @@ export function editorWelcomed(editor, item, ref) {
   if (!item) return unchanged(reopened(editor, DELETED_MESSAGE, true));
   const adopted = adoptLanded(editor, item);
   if (adopted.draft === item.text) return unchanged(null);
+  if (!unsaved(editor)) return { editor: openEditor(item, ref), send: [editStart(item.id, ref)] };
   const notice = item.version === adopted.version ? null : STALE_MESSAGE;
   const next = { ...reopened(adopted, notice, false), leaseRef: ref };
   return { editor: next, send: [editStart(item.id, ref)] };
@@ -149,7 +154,7 @@ export function editorKey(event) {
   return null;
 }
 
-export const canCreate = (editor) => editor === null || !isDirty(editor);
+export const canCreate = (editor) => !unsaved(editor);
 
 export const createMessage = (geometry, ref) => ({
   type: 'create',
@@ -158,8 +163,8 @@ export const createMessage = (geometry, ref) => ({
   ...geometry,
 });
 
-// Our own create came back. The server gave this socket the new note's lease; a dirty
-// draft is not replaced, so that lease goes back and the draft's is asked for again.
+// Our own create came back. The server gave this socket the new note's lease; an unsaved
+// editor is not replaced, so that lease goes back and the draft's is asked for again.
 export function afterOwnCreate(editor, item, ref) {
   if (canCreate(editor)) return { editor, send: [], openNew: true };
   const send = [{ type: 'edit_end', itemId: item.id }];

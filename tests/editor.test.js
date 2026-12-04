@@ -289,10 +289,46 @@ test('Discard is offered except while a save is in flight', () => {
   assert.equal(mod.canDiscard(mod.editorDisconnected(saving())), true);
 });
 
-test('canCreate is false only for a dirty draft', () => {
+test('canCreate is false for a dirty draft', () => {
   assert.equal(mod.canCreate(null), true);
   assert.equal(mod.canCreate(opened('orig')), true);
   assert.equal(mod.canCreate(opened('changed')), false);
+});
+
+// A save in flight, the link lost, then the draft typed back to the original text.
+const revertedOffline = () => offline('orig');
+
+test('unsaved: a dirty draft or a pending save, never a clean or closed editor', () => {
+  assert.equal(mod.unsaved(null), false);
+  assert.equal(mod.unsaved(opened('orig')), false);
+  assert.equal(mod.unsaved(opened('changed')), true);
+  assert.equal(mod.unsaved(saving()), true);
+  assert.equal(mod.unsaved(revertedOffline()), true);
+});
+
+test('a pending save reverted offline blocks create', () => {
+  assert.equal(mod.canCreate(revertedOffline()), false);
+  const out = mod.afterOwnCreate(revertedOffline(), { ...ITEM, id: 'n1' }, 'c1');
+  assert.equal(out.openNew, false);
+});
+
+test('a pending save reverted offline is never replaced by opening a note', () => {
+  const editor = revertedOffline();
+  const same = mod.editorOpening(editor, { ...ITEM, version: 1, text: 'mine' }, 'e2');
+  assert.equal(same.action, 'keep');
+  assert.equal(same.editor, editor);
+  const other = mod.editorOpening(editor, { ...ITEM, id: 'i2' }, 'e2');
+  assert.equal(other.action, 'refuse');
+  assert.deepEqual(other.send, []);
+  assert.deepEqual(other.editor.pending, { ref: 's1', draft: 'mine' });
+});
+
+test('a clean editor whose note changed meanwhile reopens at the new text, no notice', () => {
+  const clean = mod.editorDisconnected(opened());
+  const theirs = { ...ITEM, text: 'theirs', version: 3 };
+  const { editor, send } = mod.editorWelcomed(clean, theirs, 'w1');
+  assert.deepEqual(send, [startFor('w1')]);
+  assert.deepEqual(editor, mod.openEditor(theirs, 'w1'));
 });
 
 test('afterOwnCreate with no or a clean editor opens the new note and sends nothing', () => {
