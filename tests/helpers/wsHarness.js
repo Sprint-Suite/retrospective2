@@ -1,4 +1,5 @@
 'use strict';
+const assert = require('node:assert/strict');
 const http = require('node:http');
 const net = require('node:net');
 const { Writable } = require('node:stream');
@@ -156,6 +157,27 @@ function seedItems(env, board, count, { deleted = false, authorId = board.creato
   )();
 }
 
+// Every message type a client receives from now on, beside its own queue.
+function spy(client) {
+  const seen = [];
+  client.sock.on('message', (data) => seen.push(JSON.parse(data.toString()).type));
+  return seen;
+}
+
+// A refused round trip drains, and proves the arrival of, every earlier event to this socket.
+async function sync(client) {
+  client.send({ type: 'untidy', ref: 'sync' });
+  await nextOfType(client, 'refused');
+}
+
+// Sends msg with a ref and asserts it is refused with code, echoing the ref.
+async function refusedWith(client, msg, code) {
+  client.send({ ...msg, ref: 'r1' });
+  const got = await nextOfType(client, 'refused');
+  assert.equal(got.code, code);
+  assert.equal(got.ref, 'r1');
+}
+
 // A client frame must be masked; a zero mask leaves the payload as-is.
 function maskedTextFrame(text) {
   const payload = Buffer.from(text);
@@ -200,5 +222,8 @@ module.exports = {
   joinBoard,
   collectUntil,
   seedItems,
+  spy,
+  sync,
+  refusedWith,
   rawClient,
 };

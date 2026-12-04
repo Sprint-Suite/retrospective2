@@ -69,6 +69,11 @@ const sessionMessageSchema = z.discriminatedUnion('type', [
   message('tidy', {}),
   message('untidy', {}),
   timerMessage,
+  message('remove_participant', { participantId: id22 }),
+  message('lock', {}),
+  message('share', {}),
+  message('regenerate_facilitator', {}),
+  message('check_links', { teamSecret: secret.optional(), facilitatorSecret: secret.optional() }),
   ...['hold', 'edit_start', 'edit_renew', 'edit_end', 'delete', 'restore'].map(onItem),
 ]);
 
