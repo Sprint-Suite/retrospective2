@@ -1,0 +1,44 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { tidyLayout, clearTidyUndo } = require('../lib/tidy');
+const { GEOMETRY } = require('../lib/geometry');
+const { openDb } = require('../lib/db');
+const { createBoard } = require('../lib/boards');
+
+const note = (id, x, y, { w, h } = { w: 180, h: 130 }) => ({ id, x, y, w, h });
+
+test('three notes in Keep are placed by creation order', () => {
+  const items = [note('a', 300, 300), note('b', 20, 20), note('c', 100, 500)];
+  assert.deepEqual(tidyLayout(items), [note('a', 13, 72), note('b', 207, 72), note('c', 13, 218)]);
+});
+
+test('columns lay out independently and notes are resized to standard', () => {
+  const [moved] = tidyLayout([note('a', 820, 10, { w: 300, h: 200 })]);
+  assert.deepEqual(moved, note('a', 813, 72));
+});
+
+test('150 items in one column stay inside maxHeight', () => {
+  const items = Array.from({ length: 150 }, (_, i) => note(`i${i}`, 10, 10));
+  const last = tidyLayout(items).at(-1);
+  assert.equal(last.y, 72 + 74 * 146);
+  assert.ok(last.y + last.h <= GEOMETRY.maxHeight);
+});
+
+test('an item already at its slot is omitted', () => {
+  const items = [note('a', 13, 72), note('b', 400, 10)];
+  assert.deepEqual(
+    tidyLayout(items).map((m) => m.id),
+    ['b'],
+  );
+});
+
+test('clearTidyUndo reports whether there was an undo', () => {
+  const db = openDb(':memory:');
+  const { id } = createBoard(db, { name: 'B', teamHash: 'a', facilitatorHash: 'b', now: 1 });
+  assert.equal(clearTidyUndo(db, id), false);
+  db.prepare('UPDATE boards SET tidy_undo = ? WHERE id = ?').run('[]', id);
+  assert.equal(clearTidyUndo(db, id), true);
+  assert.equal(clearTidyUndo(db, id), false);
+  db.close();
+});

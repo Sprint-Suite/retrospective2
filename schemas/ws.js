@@ -57,6 +57,8 @@ const sessionMessageSchema = z.discriminatedUnion('type', [
     version: z.number().int().min(0),
     text: z.string().max(500),
   }),
+  message('tidy', {}),
+  message('untidy', {}),
   ...['hold', 'edit_start', 'edit_renew', 'edit_end', 'delete', 'restore'].map(onItem),
 ]);
 
