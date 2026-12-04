@@ -45,7 +45,8 @@
           the board. Removed from the app 14 days after creation (24 hours if nothing was ever
           added) or at once by Delete board. Expired boards are removed from the app within 15
           minutes while the server runs, or when it next starts. Board data is not included in our
-          backups.
+          backups. When Sprintretro replaced its earlier version, a one-off copy of the earlier
+          version's boards was kept for 30 days and then deleted.
         </li>
         <li>
           <strong>Your IP address.</strong> Used in memory to limit how many boards one address can
@@ -53,9 +54,8 @@
         </li>
         <li>
           <strong>Web server logs.</strong> Each request to the site records your IP address, the
-          date and time, the page address (without anything after a "?"), the result code and your
-          browser type. They are used to keep the service secure and fix faults, and are deleted
-          after about two weeks.
+          date and time, the page address, the result code and your browser type. They are used to
+          keep the service secure and fix faults, and are deleted after about two weeks.
         </li>
         <li>
           <strong>Daily totals.</strong> We count how many boards, notes and exports there are each
@@ -76,16 +76,18 @@
       <ul>
         <li>
           <strong>Participant token</strong> (local storage). One per board you join. It lets you
-          return as the same person. It stops working when the board expires, and is cleared then.
+          return as the same person. It stops working when the board expires, and is removed from
+          your browser the next time you open Sprintretro after that.
         </li>
         <li>
           <strong>Board links</strong> (local storage, facilitators only). The team link and
-          facilitator link of boards you created, so you can find them again. Kept until the board
-          expires.
+          facilitator link of boards you created, so you can find them again. Removed from your
+          browser the next time you open Sprintretro after the board expires.
         </li>
         <li>
           <strong>Your boards list</strong> (local storage). The name, creation time and expiry of
-          each board you have joined, so the start page can list them. Kept until the board expires.
+          each board you have joined, so the start page can list them. Removed from your browser the
+          next time you open Sprintretro after the board expires.
         </li>
         <li>
           <strong>Timer mute setting</strong> (local storage). Whether you silenced the timer chime.
@@ -96,6 +98,11 @@
           block bots, and may set its own security cookies and read signals from your browser.
         </li>
       </ul>
+      <p>
+        If a board is deleted or expires while you have it open, or you are removed from it, its
+        items are removed from your browser at once. If it is deleted while you are away, they are
+        removed the next time you open Sprintretro after the date the board would have expired.
+      </p>
       <p>
         Cloudflare decides how it uses the Turnstile data, as explained in the
         <a href="https://www.cloudflare.com/turnstile-privacy-policy/"
