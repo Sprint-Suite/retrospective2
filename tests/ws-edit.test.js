@@ -163,6 +163,23 @@ test('a note deleted mid-edit ends the lease; the late save and edit_start are g
   assert.equal(getItem(env.db, board.id, item.id).text, '');
 });
 
+test('edit_renew from a revoked facilitator ends the lease and refuses forbidden', async () => {
+  const { board, a, b, item } = await room();
+  const f = await joinFay(board, a, b);
+  a.send({ type: 'edit_end', itemId: item.id });
+  for (const c of [a, b, f]) await nextOfType(c, 'edit_ended');
+  f.send({ type: 'edit_start', itemId: item.id });
+  for (const c of [a, b, f]) await nextOfType(c, 'editing');
+  env.db
+    .prepare('UPDATE boards SET facilitator_gen = facilitator_gen + 1 WHERE id = ?')
+    .run(board.id);
+  f.send({ type: 'edit_renew', itemId: item.id, ref: 'r9' });
+  assert.deepEqual(await nextOfType(f, 'refused'), refused('forbidden', item.id, { ref: 'r9' }));
+  const ended = { type: 'edit_ended', itemId: item.id, by: f.id };
+  assert.deepEqual(await nextOfType(a, 'edit_ended'), ended);
+  assert.deepEqual(await nextOfType(b, 'edit_ended'), ended);
+});
+
 test('a lease lapses after 30 s, and the late save with the right version is accepted', async () => {
   const { board, a, b, item } = await room();
   env.clock.t += 30001;

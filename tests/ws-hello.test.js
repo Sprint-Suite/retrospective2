@@ -253,15 +253,20 @@ test('promotion via one socket shows isFacilitator to the participant other sock
   assert.equal(team.team.find((p) => p.id === reply.participantId).isFacilitator, true);
 });
 
-test('a locked board refuses team joins and member rejoins but admits facilitators', async () => {
+test('a locked board admits tokens and facilitators, and refuses other joins as locked', async () => {
   const board = makeBoard(env.db, env.clock);
   const member = await teamJoin(board);
   env.db.prepare('UPDATE boards SET locked = 1 WHERE id = ?').run(board.id);
-  await expectRefusal(teamJoin(board, 'Late'), 'locked');
-  await expectRefusal(
-    hello(env.url, { boardId: board.id, participantToken: member.reply.participantToken }),
-    'locked',
-  );
+  const back = await hello(env.url, {
+    boardId: board.id,
+    participantToken: member.reply.participantToken,
+  });
+  assert.equal(back.reply.type, 'welcome');
+  assert.equal(back.reply.participantId, member.reply.participantId);
+  const fresh = await teamJoin(board, 'Late');
+  assert.equal(fresh.reply.type, 'welcome');
+  const wrong = { boardId: board.id, teamSecret: board.facilitator, name: 'Q' };
+  await expectRefusal(hello(env.url, wrong), 'locked');
   const fac = await hello(env.url, {
     boardId: board.id,
     facilitatorSecret: board.facilitator,
@@ -269,8 +274,15 @@ test('a locked board refuses team joins and member rejoins but admits facilitato
   });
   assert.equal(fac.reply.type, 'welcome');
   assert.equal(fac.reply.board.locked, true);
-  const back = await hello(env.url, { boardId: board.id, participantToken: board.creatorToken });
-  assert.equal(back.reply.type, 'welcome');
+  const creator = { boardId: board.id, participantToken: board.creatorToken };
+  assert.equal((await hello(env.url, creator)).reply.type, 'welcome');
+});
+
+test('a bad token on a locked board stays invalid', async () => {
+  const board = makeBoard(env.db, env.clock);
+  env.db.prepare('UPDATE boards SET locked = 1 WHERE id = ?').run(board.id);
+  const bad = { boardId: board.id, participantToken: newSecret() };
+  await expectRefusal(hello(env.url, bad), 'invalid');
 });
 
 test('a swept board sends expired to its open sockets and closes them', async () => {
