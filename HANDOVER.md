@@ -1,8 +1,8 @@
 # Handover — Retro Whiteboard rebuild
 
-**Current position (2026-12-04):** The rebuild is live on sprintretro.uk. Stage 5 (Export, retention, ship) merged as PR #9 and the click-away and timer-form fixes from David's manual checks as PR #10. The cutover ran the same day: production is Apache, not nginx, and `docs/deployment.md` now records what was done, where the backups are, and an Apache Rollback.
+**Current position (2026-12-04):** The rebuild is live on sprintretro.uk. Stage 5 merged as PR #9, the click-away and timer-form fixes as PR #10, and the Apache deployment guide as PR #11. The cutover ran the same day, and David then had all the old app's data and the cutover backups deleted from the box (no rollback kept); `docs/deployment.md` records what was removed.
 
-**Next:** On or after 2027-01-03, run "Removal after 30 days" in `docs/deployment.md` on `ssh ionos`; the privacy page promises the old app's data is deleted then. Then fix the local dev units (`retro-ws.service`, `retrospective.service` crash-loop on this machine).
+**Next:** Fix the local dev units (`retro-ws.service`, `retrospective.service` crash-loop on this machine). The production checkout still has `deploy/nginx/`; the next release's `git pull` removes it.
 
 **Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · Stage 5 plan `docs/superpowers/plans/2026-12-04-whiteboard-stage5-ship.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
@@ -16,7 +16,6 @@ Stage 5:
 - `facilitator.js` `wire()` is near 30 lines.
 - Tests: the ws-delete "never answers close" test exercises the flush path, not the fallback timer; the busy-checkpoint sweep test waits about 5 s; Activity CSV `moved` shows raw column keys.
 - `counters` prints only days with rows.
-- Removal (fails closed): the guard's `cmp` fails if a release has changed the unit since the cutover.
 - The `board-actions` Create-action e2e flakes under load (same `select()` race as below).
 
 
