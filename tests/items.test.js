@@ -40,7 +40,7 @@ test('numbers survive a purge and are never reused', () => {
   const [a, b] = [make(), make(), make()];
   items.softDelete(db, a, NOW + 1);
   items.softDelete(db, b, NOW + 2);
-  assert.equal(items.purgeOldestDeleted(db, boardId, 0), 2);
+  assert.equal(items.purgeOldestDeleted(db, boardId, 0).length, 2);
   assert.equal(make().number, 4);
 });
 
@@ -100,11 +100,11 @@ test('purgeOldestDeleted removes the oldest by deleted_at beyond keep', () => {
   const { db, boardId, make } = setup();
   const all = Array.from({ length: 502 }, () => make());
   all.forEach((item, i) => items.softDelete(db, item, NOW + 1000 - i));
-  assert.equal(items.purgeOldestDeleted(db, boardId, 500), 2);
+  assert.deepEqual(items.purgeOldestDeleted(db, boardId, 500), [all[501].id, all[500].id]);
   assert.equal(items.getItem(db, boardId, all[501].id), null);
   assert.equal(items.getItem(db, boardId, all[500].id), null);
   assert.notEqual(items.getItem(db, boardId, all[499].id), null);
-  assert.equal(items.purgeOldestDeleted(db, boardId, 500), 0);
+  assert.deepEqual(items.purgeOldestDeleted(db, boardId, 500), []);
 });
 
 test('toClient exposes only the wire fields', () => {
@@ -124,7 +124,18 @@ test('toClient exposes only the wire fields', () => {
     h: 130,
     version: 2,
     deleted: true,
+    deletedAt: NOW + 1,
   });
+});
+
+test('listDeletedItems orders newest deletion first, then id', () => {
+  const { db, boardId, make } = setup();
+  const [a, b, c] = [make(), make(), make()];
+  items.softDelete(db, a, NOW + 5);
+  items.softDelete(db, b, NOW + 9);
+  items.softDelete(db, c, NOW + 5);
+  const ids = items.listDeletedItems(db, boardId).map((i) => i.id);
+  assert.deepEqual(ids, [b.id, ...[a.id, c.id].sort()]);
 });
 
 test('columnOf uses the item centre', () => {

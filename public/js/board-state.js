@@ -48,8 +48,21 @@ export function initialState(welcome) {
     activity: welcome.activity.slice(-MAX_ACTIVITY),
     holds: byItem(welcome.holds),
     edits: byItem(welcome.edits),
+    deleted: Object.fromEntries(welcome.deleted.map((item) => [item.id, item])),
     drags: {},
   };
+}
+
+// Deleted items this session may restore: newest deletion first, then id.
+export function restorable(state) {
+  return Object.values(state.deleted).sort(
+    (a, b) => b.deletedAt - a.deletedAt || (a.id < b.id ? -1 : Number(a.id > b.id)),
+  );
+}
+
+export function canChangeText(state, item) {
+  if (item.authorId === state.me) return true;
+  return state.team.some((member) => member.id === state.me && member.isFacilitator);
 }
 
 // Persisted geometry, unless another socket is dragging the item.
@@ -64,14 +77,21 @@ function putItem(state, msg) {
   return { ...state, items, revision: revisionOf(state, msg) };
 }
 
+function moveToDeleted(deleted, { item, purged = [] }) {
+  const next = { ...deleted, [item.id]: item };
+  for (const id of purged) delete next[id];
+  return next;
+}
+
 const HANDLERS = {
   item_created: putItem,
   item_edited: putItem,
-  item_restored: putItem,
+  item_restored: (s, m) => ({ ...putItem(s, m), deleted: without(s.deleted, m.item.id) }),
   item_moved: (s, m) => ({ ...putItem(s, m), drags: without(s.drags, m.item.id) }),
   item_deleted: (s, m) => ({
     ...s,
     items: without(s.items, m.itemId),
+    deleted: moveToDeleted(s.deleted, m),
     drags: without(s.drags, m.itemId),
     revision: revisionOf(s, m),
   }),

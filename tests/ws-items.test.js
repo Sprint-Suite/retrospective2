@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { listActivity } = require('../lib/activity');
-const { getItem } = require('../lib/items');
+const { getItem, toClient } = require('../lib/items');
 const {
   startServer,
   makeBoard,
@@ -70,6 +70,7 @@ test('create broadcasts the item, then its edit lease, then the created row', as
     ...GEO,
     version: 1,
     deleted: false,
+    deletedAt: null,
   });
   assert.deepEqual(editing, { type: 'editing', itemId: event.item.id, by: a.id });
   assert.deepEqual([entry.kind, entry.ref, entry.detail], ['created', '#1', null]);
@@ -106,7 +107,12 @@ test('only the author or a facilitator may delete; delete ends the leases on it'
   const seen = await collectUntil(b, 'activity');
   assert.deepEqual(types(seen), ['item_deleted', 'released', 'edit_ended', 'activity']);
   assert.deepEqual(seen.slice(0, 3), [
-    { type: 'item_deleted', itemId: item.id, rev: revisionOf(board) },
+    {
+      type: 'item_deleted',
+      itemId: item.id,
+      item: { ...toClient(getItem(env.db, board.id, item.id)), deleted: true },
+      rev: revisionOf(board),
+    },
     { type: 'released', itemId: item.id, by: a.id },
     { type: 'edit_ended', itemId: item.id, by: a.id },
   ]);
@@ -162,6 +168,10 @@ test('a delete beyond 500 soft-deleted items purges the oldest and logs purged',
   a.send({ type: 'delete', itemId: item.id });
   const seen = await collectUntil(b, 'item_deleted');
   assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].purged, [oldest.id]);
+  assert.equal(seen[0].item.id, item.id);
+  assert.equal(seen[0].item.deleted, true);
+  assert.equal(seen[0].item.deletedAt, env.clock.t);
   const rows = [(await nextOfType(b, 'activity')).entry, (await nextOfType(b, 'activity')).entry];
   assert.deepEqual(
     rows.map((e) => [e.kind, e.ref, e.detail, e.actor.id]),
@@ -175,6 +185,15 @@ test('a delete beyond 500 soft-deleted items purges the oldest and logs purged',
     .prepare('SELECT COUNT(*) AS n FROM items WHERE board_id = ? AND deleted_at IS NOT NULL')
     .get(board.id);
   assert.equal(n, 500);
+});
+
+test('a delete with nothing to purge carries the item and no purged list', async () => {
+  const { a, b } = await room();
+  const item = await created(a, b);
+  a.send({ type: 'delete', itemId: item.id });
+  const event = await nextOfType(b, 'item_deleted');
+  assert.equal(event.item.id, item.id);
+  assert.equal('purged' in event, false);
 });
 
 test('release logs moved across columns, resized on size change, nothing in-column', async () => {

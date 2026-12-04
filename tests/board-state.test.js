@@ -24,6 +24,7 @@ const WELCOME = {
   team: [],
   revision: 3,
   items: [],
+  deleted: [],
   activity: [],
   holds: [],
   edits: [],
@@ -49,13 +50,6 @@ test('item_created adds the item with empty text', () => {
   assert.equal(state.revision, 4);
 });
 
-test('item_deleted removes the item and item_restored brings it back', () => {
-  const gone = mod.applyEvent(withItem(), { type: 'item_deleted', itemId: 'i1', rev: 5 });
-  assert.equal(gone.items.i1, undefined);
-  const back = mod.applyEvent(gone, { type: 'item_restored', item: { ...ITEM, version: 2 } });
-  assert.equal(back.items.i1.version, 2);
-});
-
 test('dragging changes only the display position, and released settles it', () => {
   const dragged = mod.applyEvent(withItem(), {
     type: 'dragging',
@@ -78,7 +72,11 @@ test('item_moved and item_deleted clear a drag', () => {
   const moved = mod.applyEvent(dragged, { type: 'item_moved', item: { ...ITEM, x: 450 } });
   assert.equal(moved.drags.i1, undefined);
   assert.equal(mod.displayGeometry(moved, 'i1').x, 450);
-  const deleted = mod.applyEvent(dragged, { type: 'item_deleted', itemId: 'i1' });
+  const deleted = mod.applyEvent(dragged, {
+    type: 'item_deleted',
+    itemId: 'i1',
+    item: { ...ITEM, deleted: true, deletedAt: 1 },
+  });
   assert.equal(deleted.drags.i1, undefined);
 });
 
@@ -278,4 +276,66 @@ test('a clean draft, or none, opens any note at its latest version', () => {
       assert.deepEqual(out.editor, gestureMod.openEditor(item, 'e2'));
     }
   }
+});
+
+const DELETED = (id, deletedAt, extra = {}) => ({
+  ...ITEM,
+  id,
+  deleted: true,
+  deletedAt,
+  ...extra,
+});
+
+test('item_deleted moves the item into deleted and item_restored takes it out', () => {
+  const gone = mod.applyEvent(withItem(), {
+    type: 'item_deleted',
+    itemId: 'i1',
+    item: DELETED('i1', 50),
+    rev: 5,
+  });
+  assert.equal(gone.items.i1, undefined);
+  assert.equal(gone.deleted.i1.deletedAt, 50);
+  const back = mod.applyEvent(gone, { type: 'item_restored', item: ITEM });
+  assert.equal(back.deleted.i1, undefined);
+  assert.equal(back.items.i1.id, 'i1');
+});
+
+test('initialState fills deleted from the welcome', () => {
+  const state = mod.initialState({ ...WELCOME, deleted: [DELETED('d1', 5)] });
+  assert.equal(state.deleted.d1.deletedAt, 5);
+});
+
+test('purged ids vanish from deleted', () => {
+  const start = mod.initialState({ ...WELCOME, deleted: [DELETED('d1', 5), DELETED('d2', 6)] });
+  const state = mod.applyEvent(start, {
+    type: 'item_deleted',
+    itemId: 'i1',
+    item: DELETED('i1', 9),
+    purged: ['d1'],
+    rev: 6,
+  });
+  assert.deepEqual(Object.keys(state.deleted).sort(), ['d2', 'i1']);
+});
+
+test('restorable lists newest deletion first, ties by id, as the server does', () => {
+  const state = mod.initialState({
+    ...WELCOME,
+    deleted: [DELETED('b', 5), DELETED('a', 5, { kind: 'action' }), DELETED('c', 9)],
+  });
+  assert.deepEqual(
+    mod.restorable(state).map((i) => i.id),
+    ['c', 'a', 'b'],
+  );
+});
+
+test('canChangeText is true for the author and a facilitator, false for others', () => {
+  const team = [
+    { id: ME, isFacilitator: false },
+    { id: 'fac', isFacilitator: true },
+  ];
+  const as = (me) => ({ ...mod.initialState(WELCOME), me, team });
+  const theirs = { ...ITEM, authorId: 'other' };
+  assert.equal(mod.canChangeText(as(ME), ITEM), true);
+  assert.equal(mod.canChangeText(as('fac'), theirs), true);
+  assert.equal(mod.canChangeText(as(ME), theirs), false);
 });
