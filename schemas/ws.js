@@ -48,6 +48,11 @@ const message = (type, shape) => z.object({ type: z.literal(type), ref, ...shape
 const placed = (type, shape) => message(type, { ...shape, ...geometry }).refine(onBoard);
 const onItem = (type) => message(type, { itemId: id22 });
 
+const timerMessage = message('timer', {
+  action: z.enum(['start', 'pause', 'reset', 'add_minute', 'set']),
+  durationMs: z.number().int().min(10_000).max(3_600_000).multipleOf(1000).optional(),
+}).refine((m) => (m.action === 'set') === (m.durationMs !== undefined));
+
 const sessionMessageSchema = z.discriminatedUnion('type', [
   placed('create', { kind: z.enum(['note', 'action']) }),
   placed('drag', { itemId: id22 }),
@@ -59,6 +64,7 @@ const sessionMessageSchema = z.discriminatedUnion('type', [
   }),
   message('tidy', {}),
   message('untidy', {}),
+  timerMessage,
   ...['hold', 'edit_start', 'edit_renew', 'edit_end', 'delete', 'restore'].map(onItem),
 ]);
 
