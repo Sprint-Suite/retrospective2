@@ -117,6 +117,8 @@ test('a note another participant is writing shows who, then the saved text', asy
 
 // Browser A (page) drags while browser B (guest) watches; Cat seeds the notes over a socket.
 const opened = [];
+const cats = new WeakMap();
+const catOf = (page) => cats.get(page);
 test.afterEach(async () => {
   for (const close of opened.splice(0)) await close();
 });
@@ -130,6 +132,7 @@ async function watchedBoard(page, browser, boardName, notes) {
   await page.waitForFunction(() => window.retroBoard !== undefined);
   const cat = await joinByLink(links.teamLink, 'Cat');
   opened.push(() => cat.close());
+  cats.set(page, cat);
   for (const geometry of notes) {
     const item = await cat.create({ w: 180, h: 130, ...geometry });
     await cat.endEdit(item.id);
@@ -245,4 +248,43 @@ test('releasing the mouse outside the page ends the drag and the hold', async ({
   await page.mouse.move(-20, -20, { steps: 3 });
   await page.mouse.up();
   await expect.poll(() => probe(guest, 'holder', '#1'), { timeout: 3000 }).toBeNull();
+});
+
+test('deleting a note mid-drag ends the drag without page errors', async ({ page, browser }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  const guest = await watchedBoard(page, browser, 'Delete mid-drag', [{ x: 40, y: 100 }]);
+  await pickUp(page, '#1');
+  await expect.poll(() => probe(guest, 'holder', '#1')).not.toBeNull();
+  const cat = catOf(page);
+  const id = cat.seen.find((m) => m.type === 'item_created').item.id;
+  await cat.request({ type: 'delete', itemId: id }, 'item_deleted');
+  await expect.poll(() => probe(page, 'rect', '#1')).toBeNull();
+  const at = await toClient(page, { x: 700, y: 400 });
+  await page.mouse.move(at.x, at.y, { steps: 10 });
+  await page.mouse.up();
+  expect(errors).toEqual([]);
+});
+
+test('under reduced motion a remote drag jumps straight to each update', async ({
+  page,
+  browser,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await watchedBoard(page, browser, 'Reduced drag', [{ x: 40, y: 100 }]);
+  const before = await probe(page, 'rect', '#1');
+  const cat = catOf(page);
+  const id = cat.seen.find((m) => m.type === 'item_created').item.id;
+  await cat.hold(id);
+  cat.drag(id, { x: 640, y: 100, w: 180, h: 130 });
+  const moved = await page.waitForFunction(
+    (x) => {
+      const box = window.retroBoard.rect('#1');
+      return box.x !== x && box;
+    },
+    before.x,
+    { polling: 'raf' },
+  );
+  const { scale } = await view(page);
+  expect((await moved.jsonValue()).x - before.x).toBeCloseTo(600 * scale, 5);
 });

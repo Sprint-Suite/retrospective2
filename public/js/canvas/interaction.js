@@ -11,6 +11,7 @@ import {
   updateGesture,
 } from '../model/gesture.js';
 import { approach } from '../model/interp.js';
+import { smoothing } from '../model/motion.js';
 import { toBoard } from '../model/view.js';
 
 const TRAIL_TAU_MS = 30;
@@ -69,7 +70,9 @@ function letGo(ctx) {
   ctx.current = null;
   ctx.trail.stop();
   ctx.columns.highlight(null);
-  const group = ctx.notes.node(id);
+  // The group the drag began with: a deleted note's group is no longer in the layer's map.
+  const group = ctx.group;
+  ctx.group = null;
   if (group?.isDragging()) group.stopDrag();
   if (ctx.transformer.isTransforming()) ctx.transformer.stopTransform();
   return id;
@@ -116,6 +119,7 @@ function highlightAt(ctx, geometry) {
 // trail animation brings the painted note after it.
 function boundDrag(ctx, id, group, pos) {
   const shown = ctx.notes.shownAt(id);
+  if (!shown) return group.absolutePosition();
   const centre = toBoard(ctx.stage.getView(), pos);
   const geometry = { ...shown, x: centre.x - shown.w / 2, y: centre.y - shown.h / 2 };
   const next = preview(ctx, id, geometry);
@@ -134,6 +138,7 @@ function onDragStart(ctx, group) {
   }
   ctx.notes.lift(id);
   group.dragBoundFunc((pos) => boundDrag(ctx, id, group, pos));
+  ctx.group = group;
   ctx.trail.start();
 }
 
@@ -141,7 +146,7 @@ function trailStep(ctx, frame) {
   const id = ctx.current;
   const shown = id === null ? null : ctx.notes.shownAt(id);
   if (!shown || !ctx.target) return false;
-  ctx.notes.show(id, approach(shown, ctx.target, frame.timeDiff, TRAIL_TAU_MS));
+  ctx.notes.show(id, approach(shown, ctx.target, frame.timeDiff, smoothing(TRAIL_TAU_MS)));
   return true;
 }
 
@@ -224,7 +229,7 @@ function wireStage(ctx) {
 
 export function wireInteraction({ stage, notes, columns, send, getState, newRef }) {
   const ctx = { stage, notes, columns, send, getState, newRef, entries: new Map() };
-  Object.assign(ctx, { current: null, target: null, timer: 0 });
+  Object.assign(ctx, { current: null, group: null, target: null, timer: 0 });
   ctx.trail = new Konva.Animation((frame) => trailStep(ctx, frame), stage.layers.lift);
   ctx.transformer = makeTransformer(ctx);
   wireStage(ctx);

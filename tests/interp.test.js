@@ -29,3 +29,7 @@ test('within half a unit it snaps to the target', () => {
 test('no elapsed time leaves the geometry where it was', () => {
   assert.deepEqual(approach({ x: 10 }, { x: 100 }, 0), { x: 10 });
 });
+
+test('a zero time constant follows the target exactly, even with no elapsed time', () => {
+  assert.deepEqual(approach({ x: 0, y: 0 }, { x: 600, y: 300 }, 0, 0), { x: 600, y: 300 });
+});

@@ -65,3 +65,9 @@ test('duration is 0.001 under reduced motion and unchanged otherwise', () => {
   assert.equal(motion.duration(0.2, media(false)), 0.2);
   assert.equal(motion.reducedMotion(media(true)), true);
 });
+
+test('smoothing is 0 under reduced motion and unchanged otherwise', () => {
+  const media = (matches) => () => ({ matches });
+  assert.equal(motion.smoothing(60, media(true)), 0);
+  assert.equal(motion.smoothing(60, media(false)), 60);
+});

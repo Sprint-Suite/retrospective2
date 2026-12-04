@@ -2,7 +2,7 @@
 // plus their motion: lift, settle, and the smoothed path of another participant's drag.
 import { Konva } from './konva.js';
 import { approach } from '../model/interp.js';
-import { duration } from '../model/motion.js';
+import { duration, smoothing } from '../model/motion.js';
 import { fontFor, labelFor, refOf, shade, textBox } from '../model/style.js';
 
 const FONT = '"Hanken Grotesk", system-ui, sans-serif';
@@ -207,7 +207,7 @@ export class NoteLayer {
     let busy = false;
     for (const [id, target] of Object.entries(this.state.drags)) {
       if (this.pinned.has(id) || !this.shown.has(id)) continue;
-      this.show(id, approach(this.shown.get(id), target, frame.timeDiff, REMOTE_TAU_MS));
+      this.show(id, approach(this.shown.get(id), target, frame.timeDiff, smoothing(REMOTE_TAU_MS)));
       busy = true;
     }
     for (const [id, run] of this.settling) {
