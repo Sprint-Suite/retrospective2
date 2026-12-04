@@ -168,6 +168,7 @@ function select(ctx, group) {
   const usable = group && group.draggable();
   ctx.transformer.nodes(usable ? [group] : []);
   ctx.transformer.getLayer().batchDraw();
+  ctx.onSelect?.();
 }
 
 function refreshSelection(ctx) {
@@ -233,5 +234,12 @@ export function wireInteraction({ stage, notes, columns, send, getState, newRef 
   ctx.trail = new Konva.Animation((frame) => trailStep(ctx, frame), stage.layers.lift);
   ctx.transformer = makeTransformer(ctx);
   wireStage(ctx);
-  return { onEvent: (msg) => onEvent(ctx, msg), disconnected: () => disconnected(ctx) };
+  return {
+    onEvent: (msg) => onEvent(ctx, msg),
+    disconnected: () => disconnected(ctx),
+    selected: () => ctx.transformer.nodes()[0]?.id() ?? null,
+    onSelect: (fn) => {
+      ctx.onSelect = fn;
+    },
+  };
 }

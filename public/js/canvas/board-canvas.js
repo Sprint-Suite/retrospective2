@@ -1,5 +1,11 @@
 // The canvas board: owns the stage, the live board state and the test probe.
-import { applyEvent, canChangeText, columnOf, initialState } from '../board-state.js';
+import {
+  applyEvent,
+  canChangeText,
+  columnOf,
+  forgetDeleted,
+  initialState,
+} from '../board-state.js';
 import { showToast } from '../ui.js';
 import { createMessage } from '../model/editor.js';
 import { changedIds } from '../model/diff.js';
@@ -8,6 +14,9 @@ import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
 import { drawColumns } from './columns.js';
 import { EditorOverlay } from './editor-overlay.js';
 import { wireInteraction } from './interaction.js';
+import { wireDeleteKey } from './input.js';
+import { createNoteMenu } from './note-menu.js';
+import { renderActivity } from '../panels/activity.js';
 import { NoteLayer } from './notes.js';
 import { createStage } from './stage.js';
 import { wireNoteTool } from './tool.js';
@@ -22,9 +31,13 @@ let interaction = null;
 let overlay = null;
 let refs = 0;
 let tool = null;
+let menu = null;
 const creates = new Set();
+const restores = new Set();
 
 const ANIMATED = new Set(['item_deleted', 'item_restored']);
+const PANEL_EVENTS = new Set(['activity', 'item_deleted', 'item_restored', 'team', 'welcome']);
+const GONE_MESSAGE = 'That note was removed permanently';
 
 const fontsReady = () =>
   Promise.all(FONT_LOADS.map((font) => document.fonts.load(font))).catch(() => undefined);
@@ -93,10 +106,51 @@ function onOwnCreate(msg) {
   overlay.created(msg.item, msg.ref);
 }
 
+function restore(itemId) {
+  const ref = newRef();
+  restores.add(ref);
+  send({ type: 'restore', itemId, ref });
+}
+
+function renderPanel() {
+  const root = document.getElementById('activity-panel');
+  if (root && session.state) renderActivity(root, session.state, { onRestore: restore });
+}
+
+function onRestoreRefused(msg) {
+  if (msg.type !== 'refused' || !restores.delete(msg.ref)) return;
+  if (msg.code === 'gone') {
+    session.state = forgetDeleted(session.state, msg.itemId);
+    renderPanel();
+    showToast(GONE_MESSAGE);
+  } else {
+    showToast(msg.code === 'board_full' ? FULL_MESSAGE : 'The note could not be restored');
+  }
+}
+
+function makeMenu(container, stage, notes) {
+  const remove = (item) => send({ type: 'delete', itemId: item.id, ref: newRef() });
+  const made = createNoteMenu({
+    container,
+    getState: () => session.state,
+    selected: () => interaction.selected(),
+    view: () => stage.getView(),
+    shownAt: (id) => notes.shownAt(id),
+    editing: (id) => overlay.editor?.itemId === id,
+    onEdit: (item) => overlay.open(item, newRef()),
+    onDelete: remove,
+  });
+  interaction.onSelect(made.refresh);
+  stage.onViewChange(made.refresh);
+  wireDeleteKey(made.deleteSelected);
+  return made;
+}
+
 function render(prev, animate) {
   board.notes.sync(session.state, changedIds(prev, session.state), { animate });
   resizeBoard();
   overlay.onView(board.stage.getView());
+  menu?.refresh();
 }
 
 // Editor overlay against the painted text box, in CSS px (the spike's method).
@@ -169,6 +223,7 @@ function build() {
   const getState = () => session.state;
   interaction = wireInteraction({ stage, notes, columns, send, getState, newRef });
   overlay = makeOverlay(container, stage, notes);
+  menu = makeMenu(container, stage, notes);
   tool = wireNoteTool({
     stage,
     columns,
@@ -188,10 +243,12 @@ export async function startBoard(welcome, link) {
   if (board) {
     render(prev, false);
     overlay.welcomed(session.state);
+    renderPanel();
     return;
   }
   await fontsReady();
   if (!board) build();
+  renderPanel();
 }
 
 export function boardMessage(msg) {
@@ -204,10 +261,13 @@ export function boardMessage(msg) {
   overlay.onEvent(msg);
   onOwnCreate(msg);
   onCreateRefused(msg);
+  onRestoreRefused(msg);
+  if (PANEL_EVENTS.has(msg.type)) renderPanel();
 }
 
 export function boardDisconnected() {
   creates.clear();
+  restores.clear();
   tool?.disarm();
   interaction?.disconnected();
   overlay?.disconnected();

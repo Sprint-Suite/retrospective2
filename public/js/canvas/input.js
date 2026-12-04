@@ -84,3 +84,14 @@ export function wireInput(ctl, container, hitTest) {
   document.addEventListener('keydown', (event) => onKey(ctl, event));
   wirePan(ctl, container, hitTest);
 }
+
+// Delete or Backspace outside a text field. The handler returns true when it acted, which
+// also stops Backspace from navigating back.
+export function wireDeleteKey(handler) {
+  document.addEventListener('keydown', (event) => {
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    const key = event.key === 'Delete' || event.key === 'Backspace';
+    if (!plain || !key || inTextField(event.target)) return;
+    if (handler()) event.preventDefault();
+  });
+}

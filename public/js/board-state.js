@@ -60,6 +60,9 @@ export function restorable(state) {
   );
 }
 
+// A restore the server refused as `gone`: that note is purged for good.
+export const forgetDeleted = (state, id) => ({ ...state, deleted: without(state.deleted, id) });
+
 export function canChangeText(state, item) {
   if (item.authorId === state.me) return true;
   return state.team.some((member) => member.id === state.me && member.isFacilitator);

@@ -79,3 +79,59 @@
 .cv .cv-editor-notice[hidden] {
   display: none;
 }
+
+/* Note menu: floats above the selected note, centred on it. */
+.cv .cv-note-menu {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  transform: translate(-50%, -100%);
+}
+.cv .cv-note-menu[hidden] {
+  display: none;
+}
+
+/* Activity and deleted notes, under the Team list. */
+.shell .act {
+  margin-top: 16px;
+  border-top: 1px solid var(--lp-border);
+  padding-top: 12px;
+}
+.shell .act-summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--lp-deep);
+}
+.shell .act-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.shell .act-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.shell .act-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell .act-time {
+  color: var(--lp-muted);
+  font-size: 12px;
+}
+.shell .act-heading {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+.shell .act-restore {
+  padding: 2px 8px;
+  font-size: 12px;
+}
