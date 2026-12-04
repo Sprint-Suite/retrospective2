@@ -2,7 +2,7 @@
 
 **Current position (2026-12-04):** The rebuild is live on sprintretro.uk. Stage 5 merged as PR #9, the click-away and timer-form fixes as PR #10, and the Apache deployment guide as PR #11. The cutover ran the same day, and David then had all the old app's data and the cutover backups deleted from the box (no rollback kept); `docs/deployment.md` records what was removed.
 
-**Next:** Fix the local dev units (`retro-ws.service`, `retrospective.service` crash-loop on this machine). Production is at `81a3ffb`, matching `main`.
+**Next:** Run the PR #7/#8 manual-check rows; decide whether `docs/scrumpoker-key-rotation.md` belongs in the Scrum Poker repo. Production is at `e9b48b9`, matching `main`. Local dev runs as `retrospective.service` on port 3001 from `~/.config/retrospective/.env`.
 
 **Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
