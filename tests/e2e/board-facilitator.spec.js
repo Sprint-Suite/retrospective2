@@ -73,6 +73,57 @@ test('a mistyped time shows an error and sends nothing; a good one sets the cloc
   await expect(ben.locator('#timer-display')).toHaveText('02:30');
 });
 
+test('the timer error sits below the timer buttons, not between them', async ({
+  page,
+  baseURL,
+}) => {
+  await facilitatorBoard(page, baseURL, 'Timer error');
+  await page.locator('#timer-edit').click();
+  await page.getByLabel('Timer length, minutes and seconds').fill('0:05');
+  await page.getByRole('button', { name: 'Set', exact: true }).click();
+
+  const error = await page.getByRole('alert').boundingBox();
+  const play = await page.getByRole('button', { name: 'Start timer' }).boundingBox();
+  expect(error.y).toBeGreaterThanOrEqual(play.y + play.height);
+});
+
+test('a finished timer reopens at its set length, and Play with the form open runs it', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.slow();
+  const links = await facilitatorBoard(page, baseURL, 'Timer rerun');
+  const ben = await joinAs(browser, baseURL, links.teamLink, 'Ben');
+  const length = page.getByLabel('Timer length, minutes and seconds');
+  await page.locator('#timer-edit').click();
+  await length.fill('0:10');
+  await page.getByRole('button', { name: 'Set', exact: true }).click();
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.locator('#timer')).toHaveClass(/is-done/, { timeout: 15_000 });
+
+  await page.locator('#timer-edit').click();
+  await expect(length).toHaveValue('00:10');
+  await length.fill('0:00');
+  await page.getByRole('button', { name: 'Start timer' }).click();
+
+  await expect(length).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Pause timer' })).toBeVisible();
+  await expect.poll(() => clockOf(ben)).toBeGreaterThan(0);
+});
+
+test('Play with a new length typed sets it and starts', async ({ page, browser, baseURL }) => {
+  const links = await facilitatorBoard(page, baseURL, 'Timer typed');
+  const ben = await joinAs(browser, baseURL, links.teamLink, 'Ben');
+  await page.locator('#timer-edit').click();
+  await page.getByLabel('Timer length, minutes and seconds').fill('2:00');
+  await page.getByRole('button', { name: 'Start timer' }).click();
+
+  await expect(page.getByRole('button', { name: 'Pause timer' })).toBeVisible();
+  await expect.poll(() => clockOf(ben)).toBeLessThan(120);
+  expect(await clockOf(ben)).toBeGreaterThan(100);
+});
+
 test('Remove closes the other browser onto the removed screen', async ({
   page,
   browser,
