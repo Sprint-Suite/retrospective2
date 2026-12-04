@@ -10,9 +10,11 @@ import {
 } from '../board-state.js';
 import { showToast } from '../ui.js';
 import { createMessage } from '../model/editor.js';
+import { kindAt, withLinkedActions } from '../model/actions.js';
 import { changedIds } from '../model/diff.js';
 import { refOf } from '../model/style.js';
 import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
+import { FULL_MESSAGE, actionProbe, createActionControls } from './action-controls.js';
 import { drawColumns } from './columns.js';
 import { EditorOverlay } from './editor-overlay.js';
 import { wireInteraction } from './interaction.js';
@@ -24,7 +26,6 @@ import { createStage } from './stage.js';
 import { wireNoteTool } from './tool.js';
 import { wireToolbar } from './toolbar.js';
 
-const FULL_MESSAGE = 'This board is full (300 notes)';
 const FONT_LOADS = ['400 18px "Hanken Grotesk"', '700 22px "Hanken Grotesk"'];
 
 let board = null;
@@ -34,6 +35,7 @@ let overlay = null;
 let refs = 0;
 let tool = null;
 let menu = null;
+let actions = null;
 const creates = new Set();
 const restores = new Set();
 const listeners = [];
@@ -107,7 +109,7 @@ const isOwnCreate = (msg) => msg.type === 'item_created' && creates.has(msg.ref)
 function place(geometry) {
   const ref = newRef();
   creates.add(ref);
-  send(createMessage(geometry, ref));
+  send(createMessage(geometry, ref, kindAt(geometry)));
 }
 
 function onCreateRefused(msg) {
@@ -137,6 +139,7 @@ function refreshControls() {
   renderPanel();
   menu?.refresh();
   tool?.refresh();
+  actions?.repaint();
 }
 
 function onRestoreRefused(msg) {
@@ -161,6 +164,8 @@ function makeMenu(container, stage, notes) {
     editing: (id) => overlay.editor?.itemId === id,
     onEdit: (item) => overlay.open(item, newRef()),
     onDelete: remove,
+    onCreateAction: (item) => actions.createFrom(item.id),
+    onOwner: (item) => actions.owner.open(item),
   });
   interaction.onSelect(made.refresh);
   stage.onViewChange(made.refresh);
@@ -169,7 +174,8 @@ function makeMenu(container, stage, notes) {
 }
 
 function render(prev, animate, fly = []) {
-  board.notes.sync(session.state, changedIds(prev, session.state), { animate, fly });
+  const ids = withLinkedActions(session.state, changedIds(prev, session.state));
+  board.notes.sync(session.state, ids, { animate, fly });
   resizeBoard();
   overlay.onView(board.stage.getView());
   menu?.refresh();
@@ -223,6 +229,7 @@ function makeProbe(stage, columns) {
     font: (ref) => bodyOf(ref)?.fontSize() ?? null,
     holder: (ref) => session.state.holds[itemByRef(ref)?.id] ?? null,
     overlayDelta,
+    ...actionProbe((ref) => board.notes.node(itemByRef(ref)?.id), board.container),
     geometry: paintedGeometry,
     column: (ref) => {
       const geometry = paintedGeometry(ref);
@@ -234,6 +241,18 @@ function makeProbe(stage, columns) {
 // The browser's "Leave site?" prompt while note text is not yet saved.
 function guardUnload(event) {
   if (overlay.hasUnsaved()) event.preventDefault();
+}
+
+// Moves, resizes, and the drops that link a note or make an action from it.
+function wireGestures({ stage, notes, columns, container }) {
+  const getState = () => session.state;
+  const created = (item, ref) => overlay.created(item, ref);
+  actions = createActionControls({ stage, notes, container, getState, send, newRef, created });
+  interaction = wireInteraction({
+    ...{ stage, notes, columns, send, getState, newRef },
+    onDrop: (id, geometry) => actions.outcome(id, geometry),
+    onDropped: (id, outcome) => actions.dropped(id, outcome),
+  });
 }
 
 function build() {
@@ -249,9 +268,8 @@ function build() {
   const notes = new NoteLayer(stage.layers, { person: personOf });
   board = { stage, columns, notes, container, height: null };
   wireToolbar(stage, container);
-  const getState = () => session.state;
-  interaction = wireInteraction({ stage, notes, columns, send, getState, newRef });
   overlay = makeOverlay(container, stage, notes);
+  wireGestures(board);
   menu = makeMenu(container, stage, notes);
   tool = wireNoteTool({
     stage,
@@ -291,12 +309,13 @@ export function boardMessage(msg) {
   if (!board) return;
   render(
     prev,
-    ANIMATED.has(msg.type) || isOwnCreate(msg),
+    ANIMATED.has(msg.type) || isOwnCreate(msg) || actions.isOwnCreate(msg),
     msg.type === 'items_moved' ? msg.items : [],
   );
   interaction.onEvent(msg);
   overlay.onEvent(msg, session.state);
   onOwnCreate(msg);
+  actions.onEvent(msg);
   onCreateRefused(msg);
   onRestoreRefused(msg);
   if (PANEL_EVENTS.has(msg.type)) renderPanel();
@@ -312,5 +331,6 @@ export function boardDisconnected() {
   tool?.disarm();
   interaction?.disconnected();
   overlay?.disconnected();
+  actions?.disconnected();
   if (board) refreshControls();
 }

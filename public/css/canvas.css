@@ -92,6 +92,22 @@
   display: none;
 }
 
+/* Owner field: over the lower half of the action it names. */
+.cv .cv-owner {
+  position: absolute;
+  z-index: 2;
+}
+.cv .cv-owner input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+}
+
 /* Activity and deleted notes, under the Team list. */
 .shell .act {
   margin-top: 16px;

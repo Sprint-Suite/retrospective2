@@ -172,9 +172,9 @@ export function editorKey(event) {
 
 export const canCreate = (editor) => !unsaved(editor);
 
-export const createMessage = (geometry, ref) => ({
+export const createMessage = (geometry, ref, kind = 'note') => ({
   type: 'create',
-  kind: 'note',
+  kind,
   ref,
   ...geometry,
 });

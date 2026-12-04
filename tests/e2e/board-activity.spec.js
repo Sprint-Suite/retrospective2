@@ -53,7 +53,8 @@ test('a member sees no Delete; a facilitator deletes and restores, and the team 
   const guest = await member(browser, links);
 
   await select(guest);
-  await expect(guest.locator('.cv-note-menu')).toBeHidden();
+  await expect(guest.getByRole('button', { name: 'Create action' })).toBeVisible();
+  await expect(guest.getByRole('button', { name: 'Delete' })).toBeHidden();
 
   await select(page);
   await expect(page.getByRole('button', { name: 'Delete' })).toBeVisible();

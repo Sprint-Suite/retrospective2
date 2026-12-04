@@ -27,6 +27,7 @@ const ANCHORS = [
   'bottom-right',
 ];
 
+const MOVE = { kind: 'move' };
 const noteOf = (target) => target.findAncestor?.('.note', true) ?? null;
 const itemOf = (ctx, id) => ctx.getState().items[id];
 
@@ -70,6 +71,7 @@ function letGo(ctx) {
   ctx.current = null;
   ctx.trail.stop();
   ctx.columns.highlight(null);
+  ctx.notes.ringTarget(null);
   // The group the drag began with: a deleted note's group is no longer in the layer's map.
   const group = ctx.group;
   ctx.group = null;
@@ -78,17 +80,25 @@ function letGo(ctx) {
   return id;
 }
 
-// Pointer-up, Konva dragend, transformend, pointercancel or focus loss.
+function dropOf(ctx, gesture, cancelled) {
+  if (cancelled || gesture.kind !== 'move' || !gesture.preview) return MOVE;
+  return ctx.onDrop(gesture.itemId, gesture.preview);
+}
+
+// Pointer-up, Konva dragend, transformend, pointercancel or focus loss. A drop that links
+// or makes an action puts the note back where it was, then sends that.
 function finish(ctx, cancelled) {
   if (ctx.current === null) return;
   const id = letGo(ctx);
   const gesture = ctx.entries.get(id);
   const item = itemOf(ctx, id);
   if (!gesture) return;
-  const ended = endGesture(gesture, item, cancelled);
+  const outcome = dropOf(ctx, gesture, cancelled);
+  const ended = endGesture(gesture, item, cancelled || outcome.kind !== 'move');
   apply(ctx, id, ended);
   if (!ended.gesture) ctx.notes.unpin(id);
   else ctx.notes.settle(id, ended.settle ? item : (ended.gesture.preview ?? item));
+  if (outcome.kind !== 'move') ctx.onDropped(id, outcome);
 }
 
 function onEvent(ctx, msg) {
@@ -111,8 +121,10 @@ function disconnected(ctx) {
   }
 }
 
-function highlightAt(ctx, geometry) {
+function highlightAt(ctx, id, geometry) {
   ctx.columns.highlight(BOARD.columns.indexOf(columnOf(geometry)));
+  const outcome = ctx.onDrop(id, geometry);
+  ctx.notes.ringTarget(outcome.kind === 'link' ? outcome.actionId : null);
 }
 
 // Konva would move the group to the pointer; the gesture keeps the target instead and the
@@ -125,7 +137,7 @@ function boundDrag(ctx, id, group, pos) {
   const next = preview(ctx, id, geometry);
   if (next) {
     ctx.target = next;
-    highlightAt(ctx, next);
+    highlightAt(ctx, id, next);
   }
   return group.absolutePosition();
 }
@@ -233,10 +245,12 @@ function wireStage(ctx) {
   });
 }
 
-export function wireInteraction({ stage, notes, columns, send, getState, newRef }) {
-  const ctx = { stage, notes, columns, send, getState, newRef, entries: new Map() };
+// onDrop(id, geometry) is the drop's outcome (model/drop.js); onDropped(id, outcome) acts on
+// a link or to_actions outcome once the note is on its way back.
+export function wireInteraction(deps) {
+  const ctx = { ...deps, entries: new Map() };
   Object.assign(ctx, { current: null, group: null, target: null, timer: 0 });
-  ctx.trail = new Konva.Animation((frame) => trailStep(ctx, frame), stage.layers.lift);
+  ctx.trail = new Konva.Animation((frame) => trailStep(ctx, frame), ctx.stage.layers.lift);
   ctx.transformer = makeTransformer(ctx);
   wireStage(ctx);
   return {

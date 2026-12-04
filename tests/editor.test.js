@@ -361,6 +361,9 @@ test('the create message for a click at the board top-left passes the server sch
   const msg = mod.createMessage(geometry, 'b1');
   assert.deepEqual(msg, { type: 'create', kind: 'note', ref: 'b1', ...geometry });
   assert.equal(sessionMessageSchema.safeParse(msg).success, true);
+  const action = mod.createMessage(geometry, 'b2', 'action');
+  assert.equal(action.kind, 'action');
+  assert.equal(sessionMessageSchema.safeParse(action).success, true);
 });
 
 test('a forbidden refusal without a ref ends an edit on its item, Save disabled', () => {
