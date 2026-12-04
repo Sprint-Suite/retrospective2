@@ -4,7 +4,7 @@
 
 SEO basics followed as PR #15 and #16: favicon set, Open Graph share card (`public/og-image.png`), canonical tags, `sitemap.xml` (submitted to Search Console), and a "how it works / what is a retrospective" section on the landing page. The landing copy states export formats and expiry rules; keep it in step with `lib/ws/exportRoutes.js` and `lib/boards.js`.
 
-**Next:** Run the PR #7/#8 manual-check rows; decide whether `docs/scrumpoker-key-rotation.md` belongs in the Scrum Poker repo. Optional: Apache compression and static caching (CSS is served uncompressed with `max-age=0`). Production is at `62e7763`, matching `main`; static-file changes deploy with `git pull` alone, no restart. Local dev runs as `retrospective.service` on port 3001 from `~/.config/retrospective/.env`.
+**Next:** Run the PR #7/#8 manual-check rows. Old-app leftovers (dragula, the old Signal-based theme sync scripts, session log, Scrum Poker key-rotation note) are archived in `~/suite-archive/retrospective/old-app-2026-12-04/`. Optional: Apache compression and static caching (CSS is served uncompressed with `max-age=0`). Production is at `62e7763`, matching `main`; static-file changes deploy with `git pull` alone, no restart. Local dev runs as `retrospective.service` on port 3001 from `~/.config/retrospective/.env`.
 
 **Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
@@ -63,5 +63,4 @@ Earlier:
 - An orphan participant is left if welcome throws after create.
 - The expiry rule is duplicated in `isExpired` and the sweep SQL.
 - `board.css` is over 700 lines (CSS isn't linted).
-- `scripts/theme-manifest.txt` lists files that don't exist (suite-owned).
 - There is a clone-URL placeholder in `docs/deployment.md`.

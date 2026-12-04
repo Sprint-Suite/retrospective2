@@ -5,19 +5,12 @@ board from the splash page (protected by Cloudflare Turnstile) and share a team
 link. The creator also gets a facilitator link, which carries full control.
 Boards expire 14 days after creation.
 
-Stage 1 (foundation) provides board creation, the join flow, team presence over
-WebSocket, and the board shell. Notes, voting, timer and actions arrive in later
-stages.
+Live at https://sprintretro.uk.
 
-## Design
-
-This app uses the shared `theme-core` design system. The canonical source
-lives in `/var/www/signal`. To update the theme here after a change in
-Signal:
-
-    ./scripts/sync-theme.sh /var/www/signal
-    git add public/css/theme-core.css public/illos/theme-illos.svg public/fonts
-    git commit -m "Sync theme-core from Signal"
+On a board the team adds and arranges notes in Keep / Stop / Start columns and turns
+them into actions. The facilitator can also tidy the board, run the shared timer,
+export (CSV or JSON) and delete the board. Scope and the stop condition are in `CLAUDE.md`;
+the current position is in `HANDOVER.md`.
 
 ## Tech Stack
 
@@ -58,6 +51,7 @@ Environment variables (see `.env.example`):
 ## Routes
 
 - `/` splash, create a board
+- `/privacy` privacy page
 - `/b/:boardId` board shell (secrets live in the URL fragment)
 - `/api/boards` create a board
 - `/api/config` public client config
@@ -77,8 +71,3 @@ Set `WHITEBOARD_DB_PATH` to target a specific file.
 ## Deployment
 
 See `docs/deployment.md` for the systemd unit, Apache config, and backup policy.
-
-## Session Log
-
-Review `docs/session-log.md` at the start of each session for recent decisions,
-verification, and next-step options.
