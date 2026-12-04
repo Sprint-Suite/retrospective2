@@ -38,3 +38,44 @@
   color: var(--soft);
   font-size: 13px;
 }
+/* The note editor sits exactly on the painted text box, so it adds no box of its own. */
+.cv .cv-editor {
+  position: absolute;
+  z-index: 1;
+}
+.cv .cv-editor textarea {
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1f2433;
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  line-height: 1.25;
+  resize: none;
+  overflow: auto;
+}
+.cv .cv-editor textarea:focus {
+  outline: 2px solid var(--lp-accent);
+  outline-offset: 4px;
+}
+.cv .cv-editor-notice {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 320px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+}
+.cv .cv-editor-notice[hidden] {
+  display: none;
+}

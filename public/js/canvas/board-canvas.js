@@ -1,9 +1,10 @@
 // The canvas board: owns the stage, the live board state and the test probe.
-import { applyEvent, initialState } from '../board-state.js';
+import { applyEvent, canChangeText, initialState } from '../board-state.js';
 import { changedIds } from '../model/diff.js';
 import { refOf } from '../model/style.js';
 import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
 import { drawColumns } from './columns.js';
+import { EditorOverlay } from './editor-overlay.js';
 import { wireInteraction } from './interaction.js';
 import { NoteLayer } from './notes.js';
 import { createStage } from './stage.js';
@@ -12,8 +13,9 @@ import { wireToolbar } from './toolbar.js';
 const FONT_LOADS = ['400 18px "Hanken Grotesk"', '700 22px "Hanken Grotesk"'];
 
 let board = null;
-let session = { state: null, ws: null };
+let session = { state: null, link: null };
 let interaction = null;
+let overlay = null;
 let refs = 0;
 
 const ANIMATED = new Set(['item_deleted', 'item_restored']);
@@ -49,9 +51,7 @@ function rectOf(ref) {
   return { x: box.left + origin.x, y: box.top + origin.y, width: width * s, height: height * s };
 }
 
-function send(msg) {
-  if (session.ws?.readyState === WebSocket.OPEN) session.ws.send(JSON.stringify(msg));
-}
+const send = (msg) => session.link?.send(msg);
 
 const newRef = () => `b${(refs += 1)}`;
 
@@ -63,6 +63,39 @@ function bodyOf(ref) {
 function render(prev, animate) {
   board.notes.sync(session.state, changedIds(prev, session.state), { animate });
   resizeBoard();
+  overlay.onView(board.stage.getView());
+}
+
+// Editor overlay against the painted text box, in CSS px (the spike's method).
+function overlayDelta() {
+  const area = board.container.querySelector('.cv-editor textarea');
+  const body = overlay.editor && board.notes.node(overlay.editor.itemId)?.findOne('.body');
+  if (!area || !body) return null;
+  const r = area.getBoundingClientRect();
+  const b = board.stage.stage.content.getBoundingClientRect();
+  const t = body.getClientRect();
+  return {
+    dx: Math.abs(r.left - b.left - t.x),
+    dy: Math.abs(r.top - b.top - t.y),
+    dw: Math.abs(r.width - t.width),
+    dh: Math.abs(r.height - t.height),
+  };
+}
+
+function makeOverlay(container, stage, notes) {
+  const editor = new EditorOverlay(container, {
+    send,
+    newRef,
+    drop: () => session.link?.drop(),
+    locate: (id) => notes.shownAt(id),
+    showBody: (id, visible) => notes.showBody(id, visible),
+  });
+  stage.onViewChange((view) => editor.onView(view));
+  stage.stage.on('dblclick dbltap', (event) => {
+    const item = session.state.items[event.target.findAncestor?.('.note', true)?.id()];
+    if (item && canChangeText(session.state, item)) editor.open(item, newRef());
+  });
+  return editor;
 }
 
 function build() {
@@ -80,6 +113,7 @@ function build() {
   wireToolbar(stage, container);
   const getState = () => session.state;
   interaction = wireInteraction({ stage, notes, columns, send, getState, newRef });
+  overlay = makeOverlay(container, stage, notes);
   window.retroBoard = {
     view() {
       const { zoom, x, y } = stage.getView();
@@ -90,16 +124,18 @@ function build() {
     label: (ref) => bodyOf(ref)?.text() ?? null,
     font: (ref) => bodyOf(ref)?.fontSize() ?? null,
     holder: (ref) => session.state.holds[itemByRef(ref)?.id] ?? null,
+    overlayDelta,
   };
   render(null, false);
 }
 
 // Called on every welcome: a reconnect replaces the state and keeps the stage.
-export async function startBoard(welcome, ws) {
+export async function startBoard(welcome, link) {
   const prev = session.state;
-  session = { state: initialState(welcome), ws };
+  session = { state: initialState(welcome), link };
   if (board) {
     render(prev, false);
+    overlay.welcomed(session.state);
     return;
   }
   await fontsReady();
@@ -113,9 +149,10 @@ export function boardMessage(msg) {
   if (!board) return;
   render(prev, ANIMATED.has(msg.type));
   interaction.onEvent(msg);
+  overlay.onEvent(msg);
 }
 
 export function boardDisconnected() {
-  session = { ...session, ws: null };
   interaction?.disconnected();
+  overlay?.disconnected();
 }

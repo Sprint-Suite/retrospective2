@@ -87,3 +87,13 @@ test('toScreen inverts toBoard, and easeOutCubic runs 0 to 1', () => {
   assert.deepEqual([v.easeOutCubic(0), v.easeOutCubic(1)], [0, 1]);
   assert.ok(v.easeOutCubic(0.5) > 0.5);
 });
+
+test('overlayBox places the text box in container px, and scale 2 doubles every field', () => {
+  const geometry = { x: 100, y: 200, w: 180, h: 130 };
+  const one = v.overlayBox({ fit: 1, zoom: 1, x: 0, y: 0 }, geometry);
+  assert.deepEqual(one, { left: 110, top: 210, width: 160, height: 110, fontSize: 18 });
+  const two = v.overlayBox({ fit: 1, zoom: 2, x: 0, y: 0 }, geometry);
+  for (const key of Object.keys(one)) assert.equal(two[key], one[key] * 2);
+  const scrolled = v.overlayBox({ fit: 1, zoom: 1, x: 30, y: 40 }, geometry);
+  assert.deepEqual([scrolled.left, scrolled.top], [80, 170]);
+});

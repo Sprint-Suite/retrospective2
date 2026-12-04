@@ -1,6 +1,7 @@
 // Pure view maths. A view is { fit, zoom, x, y }: x and y are the scroll offset in
 // screen pixels, and the scale from board units to pixels is fit * zoom.
 import { BOARD, clampGeometry } from '../board-state.js';
+import { fontFor, textBox } from './style.js';
 
 export const HEADER_H = 56;
 export const ZOOM = { min: 0.5, max: 3, step: 1.2 };
@@ -69,4 +70,18 @@ export function boardHeight(items) {
 export function clampToBoard(geometry) {
   const clamped = clampGeometry(geometry);
   return { ...clamped, y: Math.max(HEADER_H, clamped.y) };
+}
+
+// The note's text box in container px: where the editor overlay sits.
+export function overlayBox(view, geometry) {
+  const s = scaleOf(view);
+  const box = textBox(geometry);
+  const at = toScreen(view, box);
+  return {
+    left: at.x,
+    top: at.y,
+    width: box.width * s,
+    height: box.height * s,
+    fontSize: fontFor(geometry) * s,
+  };
 }

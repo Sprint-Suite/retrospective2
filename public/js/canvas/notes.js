@@ -101,6 +101,7 @@ export class NoteLayer {
     this.shown = new Map();
     this.pinned = new Set();
     this.settling = new Map();
+    this.hidden = null;
     this.motion = new Konva.Animation((frame) => this.step(frame), [layers.notes, layers.lift]);
   }
 
@@ -110,6 +111,16 @@ export class NoteLayer {
 
   shownAt(id) {
     return this.shown.get(id) ?? null;
+  }
+
+  // The editor overlay covers this note's text while it is open.
+  showBody(id, visible) {
+    if (!visible) this.hidden = id;
+    else if (this.hidden === id) this.hidden = null;
+    const body = this.nodes.get(id)?.findOne('.body');
+    if (!body || body.visible() === visible) return;
+    body.visible(visible);
+    body.getLayer().batchDraw();
   }
 
   sync(state, ids, { animate = false } = {}) {
@@ -232,6 +243,7 @@ export class NoteLayer {
     this.nodes.set(id, group);
     this.layer.add(group);
     this.update(id);
+    if (id === this.hidden) group.findOne('.body').visible(false);
     if (!animate) return;
     group.setAttrs({ scaleX: POP.scale, scaleY: POP.scale, opacity: 0 });
     group.to({
