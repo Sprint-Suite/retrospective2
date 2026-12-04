@@ -10,13 +10,13 @@ import {
   toBoard,
   zoomAbout,
 } from '../model/view.js';
+import { reducedMotion } from '../model/motion.js';
 
 const ANIMATION_MS = 350;
 const MIN_BOARD_H = 1200;
 const LAYER_NAMES = ['bg', 'notes', 'lift', 'ui'];
 const AXES = ['zoom', 'x', 'y'];
 
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sizeOf = (container) => ({ width: container.clientWidth, height: container.clientHeight });
 
 function paint(core) {

@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { createBoard, joinWithName, teamMember } = require('./helpers/boards');
+const { joinByLink } = require('./helpers/wsClient');
 
 const view = (page) => page.evaluate(() => window.retroBoard.view());
 
@@ -93,4 +94,23 @@ test('a message arriving mid-animation does not stop the view reaching its targe
   await page.clock.runFor(500);
   expect(await view(page)).toMatchObject({ zoom: 1, x: 0 });
   await context.close();
+});
+
+test('a note another participant is writing shows who, then the saved text', async ({ page }) => {
+  const links = await createBoard(page, { boardName: 'Canvas notes', yourName: 'David' });
+  await page.getByRole('link', { name: 'Open board' }).click();
+  await page.waitForFunction(() => window.retroBoard !== undefined);
+
+  const cat = await joinByLink(links.teamLink, 'Cat');
+  const item = await cat.create({ x: 40, y: 100, w: 180, h: 130 });
+  const ref = `#${item.number}`;
+  await expect
+    .poll(() => page.evaluate((r) => window.retroBoard.label(r), ref))
+    .toBe('Cat is writing…');
+
+  await cat.save(item.id, item.version, 'Ship it');
+  await expect.poll(() => page.evaluate((r) => window.retroBoard.label(r), ref)).toBe('Ship it');
+  const box = await page.evaluate((r) => window.retroBoard.rect(r), ref);
+  expect(box.width).toBeGreaterThan(0);
+  cat.close();
 });

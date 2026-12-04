@@ -1,7 +1,10 @@
 // The canvas board: owns the stage, the live board state and the test probe.
 import { applyEvent, initialState } from '../board-state.js';
-import { boardHeight, focusColumn, scaleOf } from '../model/view.js';
+import { changedIds } from '../model/diff.js';
+import { refOf } from '../model/style.js';
+import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
 import { drawColumns } from './columns.js';
+import { NoteLayer } from './notes.js';
 import { createStage } from './stage.js';
 import { wireToolbar } from './toolbar.js';
 
@@ -9,6 +12,8 @@ const FONT_LOADS = ['400 18px "Hanken Grotesk"', '700 22px "Hanken Grotesk"'];
 
 let board = null;
 let session = { state: null, ws: null };
+
+const ANIMATED = new Set(['item_deleted', 'item_restored']);
 
 const fontsReady = () =>
   Promise.all(FONT_LOADS.map((font) => document.fonts.load(font))).catch(() => undefined);
@@ -21,6 +26,31 @@ function resizeBoard() {
   board.columns.setHeight(height);
 }
 
+const personOf = (id) => session.state.team.find((member) => member.id === id);
+
+function itemByRef(ref) {
+  return Object.values(session.state.items).find((item) => refOf(item) === ref);
+}
+
+// Client-pixel rectangle of the painted note, whatever the zoom and scroll.
+function rectOf(ref) {
+  const item = itemByRef(ref);
+  const group = item && board.notes.node(item.id);
+  if (!group) return null;
+  const width = group.offsetX() * 2;
+  const height = group.offsetY() * 2;
+  const corner = { x: group.x() - group.offsetX(), y: group.y() - group.offsetY() };
+  const origin = toScreen(board.stage.getView(), corner);
+  const box = board.container.getBoundingClientRect();
+  const s = scaleOf(board.stage.getView());
+  return { x: box.left + origin.x, y: box.top + origin.y, width: width * s, height: height * s };
+}
+
+function render(prev, animate) {
+  board.notes.sync(session.state, changedIds(prev, session.state), { animate });
+  resizeBoard();
+}
+
 function build() {
   const container = document.getElementById('board-stage');
   const stage = createStage(container);
@@ -31,7 +61,8 @@ function build() {
     });
   };
   const columns = drawColumns(stage.layers.bg, { onFocus: focus });
-  board = { stage, columns, height: null };
+  const notes = new NoteLayer(stage.layers, { person: personOf });
+  board = { stage, columns, notes, container, height: null };
   wireToolbar(stage, container);
   window.retroBoard = {
     view() {
@@ -39,22 +70,32 @@ function build() {
       return { scale: scaleOf(stage.getView()), zoom, x, y };
     },
     columns: () => columns.titles(),
+    rect: rectOf,
+    label: (ref) => {
+      const item = itemByRef(ref);
+      return item ? (notes.node(item.id)?.findOne('.body').text() ?? null) : null;
+    },
   };
-  resizeBoard();
+  render(null, false);
 }
 
 // Called on every welcome: a reconnect replaces the state and keeps the stage.
 export async function startBoard(welcome, ws) {
+  const prev = session.state;
   session = { state: initialState(welcome), ws };
-  if (board) return;
+  if (board) {
+    render(prev, false);
+    return;
+  }
   await fontsReady();
   if (!board) build();
 }
 
 export function boardMessage(msg) {
   if (!session.state) return;
-  session.state = applyEvent(session.state, msg);
-  if (board) resizeBoard();
+  const prev = session.state;
+  session.state = applyEvent(prev, msg);
+  if (board) render(prev, ANIMATED.has(msg.type));
 }
 
 export function boardDisconnected() {
