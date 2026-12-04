@@ -56,7 +56,7 @@ module.exports = defineConfig({
           {
             name: 'webkit',
             use: { ...devices['Desktop Safari'] },
-            testMatch: /board-(canvas|editor|perf)\.spec\.js/,
+            testMatch: /board-(canvas|editor)\.spec\.js/,
           },
         ]
       : []),

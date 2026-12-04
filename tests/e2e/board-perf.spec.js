@@ -50,6 +50,51 @@ async function dragInCircles(page, from) {
   await page.mouse.up();
 }
 
+const WATCHED = 2;
+const SAMPLE_EVERY_MS = 250;
+const MIN_TRAVEL_PX = 1;
+
+// Every seeded dragger holds its note, and the note is painted inside the viewport.
+async function expectRemoteLoad(page, refs, size) {
+  for (const ref of refs) {
+    await page.waitForFunction((r) => window.retroBoard.holder(r) !== null, ref);
+    const box = await page.evaluate((r) => window.retroBoard.rect(r), ref);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+  }
+}
+
+// True when each watched note's painted position travels during the sample window.
+async function sampleMovement(page, refs) {
+  const seen = refs.map(() => ({ x: [], y: [] }));
+  const end = Date.now() + SAMPLE_MS;
+  while (Date.now() < end) {
+    for (const [index, ref] of refs.entries()) {
+      const box = await page.evaluate((r) => window.retroBoard.rect(r), ref);
+      seen[index].x.push(box.x);
+      seen[index].y.push(box.y);
+    }
+    await page.waitForTimeout(SAMPLE_EVERY_MS);
+  }
+  const travel = (values) => Math.max(...values) - Math.min(...values);
+  return seen.every(({ x, y }) => travel(x) + travel(y) > MIN_TRAVEL_PX);
+}
+
+async function openPerfBoard(page) {
+  const links = await createBoard(page, { boardName: 'Perf', yourName: 'David' });
+  await page.getByRole('link', { name: 'Open board' }).click();
+  await page.waitForFunction(() => window.retroBoard !== undefined);
+  return links;
+}
+
+// The left edge of note #1, which no later note covers.
+async function gripOfFirstNote(page) {
+  const box = await page.evaluate(() => window.retroBoard.rect('#1'));
+  const { scale } = await page.evaluate(() => window.retroBoard.view());
+  return { x: box.x + 15 * scale, y: box.y + box.height / 2 };
+}
+
 for (const size of SIZES) {
   test(`dragging a note among ${NOTES} notes and ${DRAGGERS} remote draggers holds ${MIN_FPS} fps at ${size.width}x${size.height}`, async ({
     page,
@@ -57,20 +102,18 @@ for (const size of SIZES) {
   }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(size);
-    const links = await createBoard(page, { boardName: 'Perf', yourName: 'David' });
-    await page.getByRole('link', { name: 'Open board' }).click();
-    await page.waitForFunction(() => window.retroBoard !== undefined);
+    const links = await openPerfBoard(page);
     const seed = await seedBoard(links.teamLink, { notes: NOTES, draggers: DRAGGERS });
     try {
       await page.waitForFunction((ref) => window.retroBoard.rect(ref), `#${NOTES}`);
-      const box = await page.evaluate(() => window.retroBoard.rect('#1'));
-      const { scale } = await page.evaluate(() => window.retroBoard.view());
-      const grip = { x: box.x + 15 * scale, y: box.y + box.height / 2 };
-      const [fps] = await Promise.all([countFrames(page), dragInCircles(page, grip)]);
-      test.info().annotations.push({
-        type: 'fps',
-        description: `${browserName} ${size.width}: ${fps.toFixed(1)}`,
-      });
+      await expectRemoteLoad(page, seed.held, size);
+      const grip = await gripOfFirstNote(page);
+      const [fps, moved] = await Promise.all([
+        countFrames(page),
+        sampleMovement(page, seed.held.slice(0, WATCHED)),
+        dragInCircles(page, grip),
+      ]);
+      expect(moved, 'remote draggers moved during the count').toBe(true);
       console.log(`fps ${browserName} ${size.width}x${size.height}: ${fps.toFixed(1)}`);
       expect(fps).toBeGreaterThanOrEqual(MIN_FPS);
     } finally {

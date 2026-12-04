@@ -47,23 +47,38 @@ async function dragLoop(client, item, state) {
   }
 }
 
+// Draggers hold notes near the top of the board (every DRAG_STRIDE-th, skipping #1, which
+// the page under test drags itself) so they are on screen at fit width.
+const DRAG_STRIDE = 5;
+const dragTargets = (items, draggers) => {
+  const needed = 1 + (draggers - 1) * DRAG_STRIDE + 1;
+  if (items.length < needed) {
+    throw new Error(`seedBoard: ${draggers} draggers need at least ${needed} notes`);
+  }
+  return Array.from({ length: draggers }, (_, index) => items[1 + index * DRAG_STRIDE]);
+};
+
 // Joins as Seed 1..n, creates `notes` notes, then has `draggers` participants each
-// hold one note and drag it at 15 Hz until stop().
+// hold one note and drag it at 15 Hz until stop(). `held` lists the refs being dragged.
+// A dragger that fails is reported by stop().
 async function seedBoard(teamLink, { notes, draggers }) {
   const clients = [];
   for (let index = 0; index < Math.max(draggers, 1); index += 1) {
     clients.push(await joinByLink(teamLink, `Seed ${index + 1}`));
   }
   const items = await createNotes(clients[0], notes);
-  const state = { stopped: false };
-  const loops = clients
-    .slice(0, draggers)
-    .map((client, index) => dragLoop(client, items[items.length - 1 - index * 7], state));
+  const targets = dragTargets(items, draggers);
+  const state = { stopped: false, failures: [] };
+  const loops = targets.map((item, index) =>
+    dragLoop(clients[index], item, state).catch((error) => state.failures.push(error)),
+  );
   return {
+    held: targets.map((item) => `#${item.number}`),
     async stop() {
       state.stopped = true;
-      await Promise.allSettled(loops);
+      await Promise.all(loops);
       for (const client of clients) client.close();
+      if (state.failures.length > 0) throw state.failures[0];
     },
   };
 }
