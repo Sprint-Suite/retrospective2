@@ -250,6 +250,28 @@ test('releasing the mouse outside the page ends the drag and the hold', async ({
   await expect.poll(() => probe(guest, 'holder', '#1'), { timeout: 3000 }).toBeNull();
 });
 
+// Focus loss mid-drag: the drag ends as a cancel, well inside the 10 s hold lease.
+const focusLosses = {
+  'the window losing focus': () => window.dispatchEvent(new Event('blur')),
+  'the tab being hidden': () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  },
+};
+for (const [cause, lose] of Object.entries(focusLosses)) {
+  test(`${cause} mid-drag releases the hold at the persisted place`, async ({ page, browser }) => {
+    const guest = await watchedBoard(page, browser, 'Focus lost', [{ x: 40, y: 100 }]);
+    await pickUp(page, '#1');
+    const target = await toClient(page, { x: 600, y: 300 });
+    await page.mouse.move(target.x, target.y, { steps: 10 });
+    await expect.poll(() => probe(guest, 'holder', '#1')).not.toBeNull();
+    await page.evaluate(lose);
+    await expect.poll(() => probe(guest, 'holder', '#1'), { timeout: 3000 }).toBeNull();
+    await expect.poll(() => columnOf(page, '#1')).toBe(0);
+    expect(await columnOf(guest, '#1')).toBe(0);
+  });
+}
+
 test('deleting a note mid-drag ends the drag without page errors', async ({ page, browser }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));

@@ -78,7 +78,7 @@ function letGo(ctx) {
   return id;
 }
 
-// Pointer-up, Konva dragend, transformend or pointercancel.
+// Pointer-up, Konva dragend, transformend, pointercancel or focus loss.
 function finish(ctx, cancelled) {
   if (ctx.current === null) return;
   const id = letGo(ctx);
@@ -226,6 +226,11 @@ function wireStage(ctx) {
   konva.on('mouseout', (event) => setCursor(ctx, event, false));
   window.addEventListener('pointerup', () => finish(ctx, false));
   window.addEventListener('pointercancel', () => finish(ctx, true));
+  // Focus loss can swallow the pointer-up, and the heartbeat would then renew the hold forever.
+  window.addEventListener('blur', () => finish(ctx, true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') finish(ctx, true);
+  });
 }
 
 export function wireInteraction({ stage, notes, columns, send, getState, newRef }) {
