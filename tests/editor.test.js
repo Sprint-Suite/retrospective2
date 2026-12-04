@@ -288,3 +288,41 @@ test('Discard is offered except while a save is in flight', () => {
   assert.equal(mod.canDiscard(saving()), false);
   assert.equal(mod.canDiscard(mod.editorDisconnected(saving())), true);
 });
+
+test('canCreate is false only for a dirty draft', () => {
+  assert.equal(mod.canCreate(null), true);
+  assert.equal(mod.canCreate(opened('orig')), true);
+  assert.equal(mod.canCreate(opened('changed')), false);
+});
+
+test('afterOwnCreate with no or a clean editor opens the new note and sends nothing', () => {
+  const fresh = { ...ITEM, id: 'n1' };
+  for (const editor of [null, opened('orig')]) {
+    const out = mod.afterOwnCreate(editor, fresh, 'c1');
+    assert.deepEqual(out, { editor, send: [], openNew: true });
+  }
+});
+
+test('acceptance (a): a create finishing under a dirty draft hands the lease back and re-asks for the draft', () => {
+  const fresh = { ...ITEM, id: 'n1' };
+  const out = mod.afterOwnCreate(opened('mine'), fresh, 'c1');
+  assert.equal(out.openNew, false);
+  assert.deepEqual(out.send, [
+    { type: 'edit_end', itemId: 'n1' },
+    { type: 'edit_start', itemId: 'i1', ref: 'c1' },
+  ]);
+  assert.equal(out.editor.draft, 'mine');
+  const held = mod.editorEvent(out.editor, refusal('being_edited', 'c1')).editor;
+  assert.equal(held.draft, 'mine');
+  assert.equal(held.notice, mod.HELD_MESSAGE);
+});
+
+test('the create message for a click at the board top-left passes the server schema', async () => {
+  const { sessionMessageSchema } = require('../schemas/ws');
+  const view = await import('../public/js/model/view.js');
+  const geometry = view.clampToBoard({ x: -90, y: -65, w: 180, h: 130 });
+  assert.ok(geometry.y >= view.HEADER_H);
+  const msg = mod.createMessage(geometry, 'b1');
+  assert.deepEqual(msg, { type: 'create', kind: 'note', ref: 'b1', ...geometry });
+  assert.equal(sessionMessageSchema.safeParse(msg).success, true);
+});

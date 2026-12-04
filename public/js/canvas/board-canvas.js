@@ -1,5 +1,7 @@
 // The canvas board: owns the stage, the live board state and the test probe.
-import { applyEvent, canChangeText, initialState } from '../board-state.js';
+import { applyEvent, canChangeText, columnOf, initialState } from '../board-state.js';
+import { showToast } from '../ui.js';
+import { createMessage } from '../model/editor.js';
 import { changedIds } from '../model/diff.js';
 import { refOf } from '../model/style.js';
 import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
@@ -8,8 +10,10 @@ import { EditorOverlay } from './editor-overlay.js';
 import { wireInteraction } from './interaction.js';
 import { NoteLayer } from './notes.js';
 import { createStage } from './stage.js';
+import { wireNoteTool } from './tool.js';
 import { wireToolbar } from './toolbar.js';
 
+const FULL_MESSAGE = 'This board is full (300 notes)';
 const FONT_LOADS = ['400 18px "Hanken Grotesk"', '700 22px "Hanken Grotesk"'];
 
 let board = null;
@@ -17,6 +21,8 @@ let session = { state: null, link: null };
 let interaction = null;
 let overlay = null;
 let refs = 0;
+let tool = null;
+const creates = new Set();
 
 const ANIMATED = new Set(['item_deleted', 'item_restored']);
 
@@ -55,9 +61,36 @@ const send = (msg) => session.link?.send(msg);
 
 const newRef = () => `b${(refs += 1)}`;
 
+function paintedGeometry(ref) {
+  const group = board.notes.node(itemByRef(ref)?.id);
+  if (!group) return null;
+  const w = group.offsetX() * 2;
+  const h = group.offsetY() * 2;
+  return { x: group.x() - w / 2, y: group.y() - h / 2, w, h };
+}
+
 function bodyOf(ref) {
   const item = itemByRef(ref);
   return (item && board.notes.node(item.id)?.findOne('.body')) || null;
+}
+
+const isOwnCreate = (msg) => msg.type === 'item_created' && creates.has(msg.ref);
+
+function place(geometry) {
+  const ref = newRef();
+  creates.add(ref);
+  send(createMessage(geometry, ref));
+}
+
+function onCreateRefused(msg) {
+  if (msg.type !== 'refused' || !creates.delete(msg.ref)) return;
+  showToast(msg.code === 'board_full' ? FULL_MESSAGE : 'The note could not be added');
+}
+
+function onOwnCreate(msg) {
+  if (!isOwnCreate(msg)) return;
+  creates.delete(msg.ref);
+  overlay.created(msg.item, msg.ref);
 }
 
 function render(prev, animate) {
@@ -89,6 +122,7 @@ function makeOverlay(container, stage, notes) {
     drop: () => session.link?.drop(),
     locate: (id) => notes.shownAt(id),
     showBody: (id, visible) => notes.showBody(id, visible),
+    changed: () => tool?.refresh(),
   });
   stage.onViewChange((view) => editor.onView(view));
   stage.stage.on('dblclick dbltap', (event) => {
@@ -96,6 +130,27 @@ function makeOverlay(container, stage, notes) {
     if (item && canChangeText(session.state, item)) editor.open(item, newRef());
   });
   return editor;
+}
+
+// Read-only: rendered results only.
+function makeProbe(stage, columns) {
+  return {
+    view() {
+      const { zoom, x, y } = stage.getView();
+      return { scale: scaleOf(stage.getView()), zoom, x, y };
+    },
+    columns: () => columns.titles(),
+    rect: rectOf,
+    label: (ref) => bodyOf(ref)?.text() ?? null,
+    font: (ref) => bodyOf(ref)?.fontSize() ?? null,
+    holder: (ref) => session.state.holds[itemByRef(ref)?.id] ?? null,
+    overlayDelta,
+    geometry: paintedGeometry,
+    column: (ref) => {
+      const geometry = paintedGeometry(ref);
+      return geometry && columnOf(geometry);
+    },
+  };
 }
 
 function build() {
@@ -114,18 +169,15 @@ function build() {
   const getState = () => session.state;
   interaction = wireInteraction({ stage, notes, columns, send, getState, newRef });
   overlay = makeOverlay(container, stage, notes);
-  window.retroBoard = {
-    view() {
-      const { zoom, x, y } = stage.getView();
-      return { scale: scaleOf(stage.getView()), zoom, x, y };
-    },
-    columns: () => columns.titles(),
-    rect: rectOf,
-    label: (ref) => bodyOf(ref)?.text() ?? null,
-    font: (ref) => bodyOf(ref)?.fontSize() ?? null,
-    holder: (ref) => session.state.holds[itemByRef(ref)?.id] ?? null,
-    overlayDelta,
-  };
+  tool = wireNoteTool({
+    stage,
+    columns,
+    button: document.getElementById('note-tool'),
+    canCreate: () => overlay.canCreate(),
+    colour: () => personOf(session.state.me)?.colour ?? '#f2f2f2',
+    onPlace: place,
+  });
+  window.retroBoard = makeProbe(stage, columns);
   render(null, false);
 }
 
@@ -147,12 +199,16 @@ export function boardMessage(msg) {
   const prev = session.state;
   session.state = applyEvent(prev, msg);
   if (!board) return;
-  render(prev, ANIMATED.has(msg.type));
+  render(prev, ANIMATED.has(msg.type) || isOwnCreate(msg));
   interaction.onEvent(msg);
   overlay.onEvent(msg);
+  onOwnCreate(msg);
+  onCreateRefused(msg);
 }
 
 export function boardDisconnected() {
+  creates.clear();
+  tool?.disarm();
   interaction?.disconnected();
   overlay?.disconnected();
 }

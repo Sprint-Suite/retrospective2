@@ -148,3 +148,21 @@ export function editorKey(event) {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) return 'finish';
   return null;
 }
+
+export const canCreate = (editor) => editor === null || !isDirty(editor);
+
+export const createMessage = (geometry, ref) => ({
+  type: 'create',
+  kind: 'note',
+  ref,
+  ...geometry,
+});
+
+// Our own create came back. The server gave this socket the new note's lease; a dirty
+// draft is not replaced, so that lease goes back and the draft's is asked for again.
+export function afterOwnCreate(editor, item, ref) {
+  if (canCreate(editor)) return { editor, send: [], openNew: true };
+  const send = [{ type: 'edit_end', itemId: item.id }];
+  if (mayHoldLease(editor)) send.push(editStart(editor.itemId, ref));
+  return { editor: { ...editor, leaseRef: ref }, send, openNew: false };
+}

@@ -13,6 +13,8 @@ import {
   isDirty,
   openEditor,
   typed,
+  afterOwnCreate,
+  canCreate,
 } from '../model/editor.js';
 import { overlayBox } from '../model/view.js';
 
@@ -46,9 +48,10 @@ function buildDom(overlay) {
 }
 
 export class EditorOverlay {
-  // locate(itemId) is the note's painted geometry; showBody(itemId, visible) hides its text.
-  constructor(container, { send, newRef, drop, locate, showBody }) {
-    Object.assign(this, { container, send, newRef, drop, locate, showBody });
+  // locate(itemId) is the note's painted geometry; showBody(itemId, visible) hides its text;
+  // changed() runs after every state change.
+  constructor(container, { send, newRef, drop, locate, showBody, changed }) {
+    Object.assign(this, { container, send, newRef, drop, locate, showBody, changed });
     this.editor = null;
     this.view = null;
     this.timer = 0;
@@ -64,6 +67,21 @@ export class EditorOverlay {
       this.apply({ editor, send });
     }
     if (this.editor) this.dom.area.focus();
+  }
+
+  canCreate() {
+    return canCreate(this.editor);
+  }
+
+  // Our own create came back with the lease on `item`.
+  created(item, ref) {
+    const out = afterOwnCreate(this.editor, item, ref);
+    if (!out.openNew) {
+      this.apply(out);
+      return;
+    }
+    this.finish();
+    this.open(item, ref, { ask: false });
   }
 
   onEvent(msg) {
@@ -118,6 +136,7 @@ export class EditorOverlay {
     if (!editor) {
       this.stopTimer();
       if (dom.root.isConnected) dom.root.remove();
+      this.changed?.();
       return;
     }
     if (!dom.root.isConnected) this.container.append(dom.root);
@@ -129,6 +148,7 @@ export class EditorOverlay {
     dom.close.hidden = !canDiscard(editor);
     this.place();
     this.startTimer();
+    this.changed?.();
   }
 
   place() {

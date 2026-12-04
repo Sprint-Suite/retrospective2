@@ -288,3 +288,73 @@ test('under reduced motion a remote drag jumps straight to each update', async (
   const { scale } = await view(page);
   expect((await moved.jsonValue()).x - before.x).toBeCloseTo(600 * scale, 5);
 });
+
+async function armNoteTool(page) {
+  const tool = page.getByRole('button', { name: 'Note', exact: true });
+  await expect(tool).toBeEnabled();
+  await tool.click();
+  await expect(tool).toHaveAttribute('aria-pressed', 'true');
+  return tool;
+}
+
+const boardToPage = async (page, x, y) => {
+  const box = await page.locator('#board-stage').boundingBox();
+  const { scale } = await view(page);
+  return { x: box.x + x * scale, y: box.y + y * scale };
+};
+
+test('the Note tool places a new #1 in Start Doing and opens its editor', async ({ page }) => {
+  await openBoard(page, 'Canvas note tool');
+  const tool = await armNoteTool(page);
+  const at = await boardToPage(page, 900, 300);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.cv-editor textarea')).toBeFocused();
+  await expect(tool).toHaveAttribute('aria-pressed', 'false');
+  const rect = await page.evaluate(() => window.retroBoard.rect('#1'));
+  expect(rect).not.toBeNull();
+  await page.keyboard.type('hello');
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => page.evaluate(() => window.retroBoard.label('#1'))).toBe('hello');
+  expect(await page.evaluate(() => window.retroBoard.column('#1'))).toBe('start');
+});
+
+test('a click at the very top of the board lands below the header and keeps the socket', async ({
+  page,
+}) => {
+  await openBoard(page, 'Canvas note top');
+  await armNoteTool(page);
+  const at = await boardToPage(page, 20, 2);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.cv-editor textarea')).toBeFocused();
+  const geometry = await page.evaluate(() => window.retroBoard.geometry('#1'));
+  expect(geometry.y).toBeGreaterThanOrEqual(56);
+  expect(geometry.x).toBeGreaterThanOrEqual(0);
+  await page.keyboard.type('still here');
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => page.evaluate(() => window.retroBoard.label('#1'))).toBe('still here');
+});
+
+test('Esc disarms the Note tool without changing the view', async ({ page }) => {
+  await openBoard(page, 'Canvas note esc');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  const before = await view(page);
+  const tool = await armNoteTool(page);
+  await page.keyboard.press('Escape');
+  await expect(tool).toHaveAttribute('aria-pressed', 'false');
+  expect((await view(page)).zoom).toBe(before.zoom);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await view(page)).zoom).toBe(1);
+});
+
+test('with a dirty draft the Note button is disabled', async ({ page }) => {
+  await openBoard(page, 'Canvas note dirty');
+  await armNoteTool(page);
+  const at = await boardToPage(page, 900, 300);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.cv-editor textarea')).toBeFocused();
+  await page.keyboard.type('draft');
+  const tool = page.getByRole('button', { name: 'Note', exact: true });
+  await expect(tool).toBeDisabled();
+  await expect(tool).toHaveAttribute('title', 'Finish your current note first');
+});
