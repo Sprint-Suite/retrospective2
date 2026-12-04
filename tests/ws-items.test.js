@@ -187,6 +187,19 @@ test('a delete beyond 500 soft-deleted items purges the oldest and logs purged',
   assert.equal(n, 500);
 });
 
+test('a delete whose own item falls in the purge tail is still broadcast', async () => {
+  const { board, a, b } = await room();
+  seedItems(env, board, 500, { deleted: true });
+  const item = await created(a, b);
+  env.clock.t -= 60000;
+  a.send({ type: 'delete', itemId: item.id });
+  const event = await nextOfType(b, 'item_deleted');
+  assert.equal(event.item.id, item.id);
+  assert.equal(event.item.deleted, true);
+  assert.deepEqual(event.purged, [item.id]);
+  assert.equal(getItem(env.db, board.id, item.id), null);
+});
+
 test('a delete with nothing to purge carries the item and no purged list', async () => {
   const { a, b } = await room();
   const item = await created(a, b);
