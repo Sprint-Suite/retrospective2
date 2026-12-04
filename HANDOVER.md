@@ -32,7 +32,7 @@ Stage 4:
 - The editor overlaps an action's footer.
 - `board-actions` `select()` races the Create-action pan, so it is fragile under load.
 - The stagger e2e is frame-timing sensitive.
-- Link storage: a lock rejection (e.g. storage quota) is unhandled and skips the panel refresh; Invite can show while the tab's generation lags and then copies nothing; a fragment merge is dropped if a clear is queued ahead of it; the no-Web-Locks path is unit-tested only.
+- Link storage: a lock rejection (e.g. storage quota) is unhandled and skips the panel refresh; Invite can show while the tab's generation lags and then copies nothing; a fragment merge is dropped if a clear is queued ahead of it; the no-Web-Locks path is unit-tested only; a refused stored link leaves a secret-less record with no expiry (can list a dead board on the splash); `forgetBoard` deletes the record outside the lock (a queued epoch-0 event can restore an already-dead secret).
 - Code tidy-ups:
   - `boardState` runs `linksByAction` twice;
   - `endForbiddenEdit` evaluates `isLive` twice;
