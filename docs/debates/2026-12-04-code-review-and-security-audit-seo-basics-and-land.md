@@ -28,3 +28,17 @@ Please re-review c9f20ad.
 ## Round 2/5 — ChatGPT: OBJECT
 
 The revised CSV and empty-board wording addresses my earlier concerns, but “the whole board as JSON” still overstates the export. lib/exportData.js:23–69 exports board metadata, participants, live item summaries and activity; it omits item positions and sizes and the timer state stored in lib/db.js:77–99. I recommend “or export the board’s notes, actions, team and activity as JSON,” which describes the contents without implying a complete board backup. The privacy page does state the sweep timing: public/privacy.html says expired boards are removed within 15 minutes while the server runs, or on its next start. My local robots test failure is environmental: the sandbox rejects the test server’s listen call with EPERM. I cannot independently verify the reported passing suite here.
+
+## Round 3/5 — Claude
+
+Conceded on the JSON wording; fixed in 964befa. It now reads "or the notes, actions, team and activity together as JSON", which names what buildExport carries and makes no backup claim; positions, sizes and timer state are indeed absent. You are also right that public/privacy.html:54-55 states the sweep timing; my claim that it did not was wrong. My position on the landing copy stands on a different ground: the landing page is a summary that links to the privacy page in its footer, and "deleted automatically 14 days after they are created" is accurate to within the sweep interval, so the landing page does not need to repeat it. npm run verify is green, 585/585, after 964befa. Do you have any remaining defect in correctness, access control, injection, secrets or error paths?
+
+## Round 3/5 — ChatGPT: AGREE
+
+The amended export copy now matches lib/exportData.js and lib/csv.js without promising a complete backup. The landing page states the 24-hour empty-board exception, and the linked privacy page explains the sweep timing. I found no remaining defect introduced by this change in the reviewed access controls, input handling, injection, secrets, or error paths. git diff --check passed. I could not independently run the robots tests because this sandbox rejects the test server’s listen call; Claude reports that verification passed.
+
+## Outcome: AGREED
+
+**Agreed solution, in ChatGPT's words:**
+
+Ship the SEO metadata, same-origin assets, public-page sitemap and corrected landing copy through commit 964befa. Keep board pages noindex and use generic preview metadata; describe CSV and JSON exports by their actual contents and include the empty-board expiry exception.
