@@ -3,6 +3,7 @@
 // Every user value reaches the HTML through escapeHtml; nothing else is interpolated.
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const COLUMNS = ['Keep Doing', 'Stop Doing', 'Start Doing'];
+const ACTIONS_COLUMN = 'Actions';
 const QUOTE_CHARS = 40;
 
 export const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
@@ -26,10 +27,10 @@ const sourceNotes = (action, notes) => action.links.map((l) => linkLabel(l, note
 
 function sections(exp) {
   const notes = new Map(exp.items.filter((i) => i.kind === 'note').map((i) => [i.ref, i]));
-  const columns = COLUMNS.map((column) => ({
-    column,
-    rows: exp.items.filter((i) => i.kind === 'note' && i.column === column),
-  }));
+  const notesIn = (column) => exp.items.filter((i) => i.kind === 'note' && i.column === column);
+  const columns = COLUMNS.map((column) => ({ column, rows: notesIn(column) }));
+  const parked = notesIn(ACTIONS_COLUMN);
+  if (parked.length) columns.push({ column: 'Notes in Actions', rows: parked });
   const actions = exp.items.filter((i) => i.kind === 'action');
   return { notes, columns, actions };
 }

@@ -76,6 +76,18 @@ test('the export holds live items only, with links reduced to ref and deleted', 
   ]);
 });
 
+test('items carry their column as its display label', () => {
+  const { db, boardId, make } = setup();
+  for (const column of [0, 1, 2, 3]) {
+    const note = make('note', 'n');
+    items.setGeometry(db, note, { ...note, x: column * GEOMETRY.columnWidth });
+  }
+  assert.deepEqual(
+    buildExport(db, boardId, NOW).items.map((i) => i.column),
+    ['Keep Doing', 'Stop Doing', 'Start Doing', 'Actions'],
+  );
+});
+
 test('a deleted note text appears in no output', () => {
   const { db, boardId } = fixture();
   const exp = buildExport(db, boardId, NOW);

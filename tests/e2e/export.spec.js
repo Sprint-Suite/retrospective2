@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
 const { closeContexts, joinAs, facilitatorBoard } = require('./helpers/boards');
+const { probe, toClient } = require('./helpers/canvas');
 
 test.afterEach(closeContexts);
 
@@ -39,11 +40,22 @@ test('Download CSV saves <slug>-<date>.csv starting with the header row', async 
   expect(body.replace(/^\uFEFF/, '').split('\r\n')[0]).toBe(HEADER);
 });
 
-test('Copy for Confluence puts an HTML table on the clipboard', async ({ page, baseURL }) => {
+async function addNote(page, text) {
+  await page.getByRole('button', { name: 'Note', exact: true }).click();
+  const point = await toClient(page, { x: 40, y: 150 });
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('.cv-editor textarea')).toBeFocused();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => probe(page, 'label', '#1')).toBe(text);
+}
+
+test('Copy for Confluence puts the notes on the clipboard as HTML', async ({ page, baseURL }) => {
   await facilitatorBoard(page, baseURL, 'Confluence copy');
+  await addNote(page, 'Pairing worked');
   await (await exportItem(page, 'Copy for Confluence')).click();
 
-  await expect.poll(() => clipboardHtml(page)).toContain('<table');
+  await expect.poll(() => clipboardHtml(page)).toContain('<td>Pairing worked</td>');
   expect(await clipboardHtml(page)).toContain('Confluence copy');
 });
 
