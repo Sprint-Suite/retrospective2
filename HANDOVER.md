@@ -2,7 +2,9 @@
 
 **Current position (2026-12-04):** The rebuild is live on sprintretro.uk. Stage 5 merged as PR #9, the click-away and timer-form fixes as PR #10, and the Apache deployment guide as PR #11. The cutover ran the same day, and David then had all the old app's data and the cutover backups deleted from the box (no rollback kept); `docs/deployment.md` records what was removed.
 
-**Next:** Run the PR #7/#8 manual-check rows; decide whether `docs/scrumpoker-key-rotation.md` belongs in the Scrum Poker repo. Production is at `e9b48b9`, matching `main`. Local dev runs as `retrospective.service` on port 3001 from `~/.config/retrospective/.env`.
+SEO basics followed as PR #15 and #16: favicon set, Open Graph share card (`public/og-image.png`), canonical tags, `sitemap.xml` (submitted to Search Console), and a "how it works / what is a retrospective" section on the landing page. The landing copy states export formats and expiry rules; keep it in step with `lib/ws/exportRoutes.js` and `lib/boards.js`.
+
+**Next:** Run the PR #7/#8 manual-check rows; decide whether `docs/scrumpoker-key-rotation.md` belongs in the Scrum Poker repo. Optional: Apache compression and static caching (CSS is served uncompressed with `max-age=0`). Production is at `62e7763`, matching `main`; static-file changes deploy with `git pull` alone, no restart. Local dev runs as `retrospective.service` on port 3001 from `~/.config/retrospective/.env`.
 
 **Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
