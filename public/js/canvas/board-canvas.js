@@ -207,6 +207,11 @@ function makeProbe(stage, columns) {
   };
 }
 
+// The browser's "Leave site?" prompt while note text is not yet saved.
+function guardUnload(event) {
+  if (overlay.hasUnsaved()) event.preventDefault();
+}
+
 function build() {
   const container = document.getElementById('board-stage');
   const stage = createStage(container);
@@ -232,6 +237,7 @@ function build() {
     colour: () => personOf(session.state.me)?.colour ?? '#f2f2f2',
     onPlace: place,
   });
+  window.addEventListener('beforeunload', guardUnload);
   window.retroBoard = makeProbe(stage, columns);
   render(null, false);
 }

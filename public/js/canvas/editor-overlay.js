@@ -10,11 +10,11 @@ import {
   editorTick,
   editorWelcomed,
   finish,
-  isDirty,
   openEditor,
   typed,
   afterOwnCreate,
   canCreate,
+  unsaved,
 } from '../model/editor.js';
 import { overlayBox } from '../model/view.js';
 
@@ -103,8 +103,8 @@ export class EditorOverlay {
     this.apply(editorWelcomed(this.editor, item, this.newRef()));
   }
 
-  isDirty() {
-    return this.editor !== null && isDirty(this.editor);
+  hasUnsaved() {
+    return unsaved(this.editor);
   }
 
   key(event) {
