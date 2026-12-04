@@ -1,6 +1,7 @@
-// Note nodes: one Konva group per live item, created, updated and removed incrementally.
+// Note nodes: one Konva group per live item, created, updated and removed incrementally,
+// plus their motion: lift, settle, and the smoothed path of another participant's drag.
 import { Konva } from './konva.js';
-import { displayGeometry } from '../board-state.js';
+import { approach } from '../model/interp.js';
 import { duration } from '../model/motion.js';
 import { fontFor, labelFor, refOf, shade, textBox } from '../model/style.js';
 
@@ -10,6 +11,16 @@ const FALLBACK = '#dddddd';
 const SHADE = 0.35;
 const REF_SIZE = 11;
 const POP = { scale: 0.6, seconds: 0.2 };
+const LIFT = { scale: 1.05, rotation: 2.5, seconds: 0.15 };
+const SETTLE_SECONDS = 0.25;
+const REMOTE_TAU_MS = 60;
+const FIELDS = ['x', 'y', 'w', 'h'];
+
+const geometryOf = ({ x, y, w, h }) => ({ x, y, w, h });
+const sameGeometry = (a, b) => FIELDS.every((key) => a[key] === b[key]);
+const lerp = (from, to, k) =>
+  Object.fromEntries(FIELDS.map((key) => [key, from[key] + (to[key] - from[key]) * k]));
+const backOut = (k) => Konva.Easings.BackEaseOut(k, 0, 1, 1);
 
 const quiet = { listening: false };
 
@@ -28,8 +39,8 @@ function labels() {
   ];
 }
 
-function build() {
-  const group = new Konva.Group({ listening: true });
+function build(id) {
+  const group = new Konva.Group({ id, name: 'note', listening: true });
   const shadow = new Konva.Rect({
     name: 'shadow',
     x: 1,
@@ -60,6 +71,7 @@ function paint(group, state, item, people) {
   const ringed = holder !== undefined && holder !== state.me;
   const ring = ringed ? shade(people(holder)?.colour ?? FALLBACK, SHADE) : null;
   group.findOne('.card').setAttrs({ fill: colour, stroke: ring, strokeWidth: ringed ? 3 : 0 });
+  group.draggable(!ringed);
   group.findOne('.ref').setAttrs({ text: refOf(item), fill: shade(colour, SHADE) });
   const label = labelFor(state, item);
   group.findOne('.body').setAttrs({
@@ -69,16 +81,35 @@ function paint(group, state, item, people) {
   });
 }
 
+function liftShadow(card, lifted) {
+  if (lifted) card.setAttrs({ shadowEnabled: true, shadowColor: '#000', shadowOpacity: 0.3 });
+  card.to({
+    shadowBlur: lifted ? 22 : 0,
+    shadowOffsetY: lifted ? 10 : 0,
+    duration: duration(lifted ? LIFT.seconds : SETTLE_SECONDS),
+    onFinish: () => card.shadowEnabled(lifted),
+  });
+}
+
 export class NoteLayer {
   constructor(layers, { person }) {
     this.layer = layers.notes;
+    this.liftLayer = layers.lift;
     this.person = person;
     this.nodes = new Map();
     this.state = null;
+    this.shown = new Map();
+    this.pinned = new Set();
+    this.settling = new Map();
+    this.motion = new Konva.Animation((frame) => this.step(frame), [layers.notes, layers.lift]);
   }
 
   node(id) {
     return this.nodes.get(id) ?? null;
+  }
+
+  shownAt(id) {
+    return this.shown.get(id) ?? null;
   }
 
   sync(state, ids, { animate = false } = {}) {
@@ -92,13 +123,112 @@ export class NoteLayer {
   update(id) {
     const group = this.nodes.get(id);
     if (!group) return;
-    place(group, displayGeometry(this.state, id));
     paint(group, this.state, this.state.items[id], this.person);
+    this.reposition(id);
   }
 
-  add(id, { animate }) {
+  // Paints the note at a geometry now; the caller owns its motion.
+  show(id, geometry) {
+    const group = this.nodes.get(id);
+    if (!group) return;
+    const at = geometryOf(geometry);
+    place(group, at);
+    this.shown.set(id, at);
+  }
+
+  // A pinned note is driven by a local gesture, so state changes leave its geometry alone.
+  pin(id) {
+    this.pinned.add(id);
+    this.settling.delete(id);
+  }
+
+  unpin(id) {
+    this.pinned.delete(id);
+    if (this.nodes.has(id)) this.reposition(id);
+  }
+
+  reposition(id) {
+    const target = this.state.drags[id] ?? geometryOf(this.state.items[id]);
+    if (!this.shown.has(id)) {
+      this.show(id, target);
+      return;
+    }
+    if (this.pinned.has(id)) return;
+    if (this.state.drags[id]) {
+      this.settling.delete(id);
+      this.run();
+      return;
+    }
+    const lifted = this.nodes.get(id).getLayer() === this.liftLayer;
+    const still = !this.settling.has(id) && sameGeometry(this.shown.get(id), target);
+    if (lifted || !still) this.settle(id, target);
+  }
+
+  lift(id) {
+    const group = this.nodes.get(id);
+    if (!group) return;
+    this.settling.delete(id);
+    group.moveTo(this.liftLayer);
+    liftShadow(group.findOne('.card'), true);
+    group.to({
+      scaleX: LIFT.scale,
+      scaleY: LIFT.scale,
+      rotation: LIFT.rotation,
+      duration: duration(LIFT.seconds),
+    });
+  }
+
+  // Animates the note to a geometry and puts it down: unscaled, untilted, on the notes layer.
+  settle(id, target) {
+    const group = this.nodes.get(id);
+    const running = this.settling.get(id);
+    if (!group || (running && sameGeometry(running.target, target))) return;
+    const seconds = duration(SETTLE_SECONDS);
+    const from = this.shown.get(id) ?? target;
+    const to = geometryOf(target);
+    this.settling.set(id, { from, target: to, start: performance.now(), ms: seconds * 1000 });
+    if (group.getLayer() === this.liftLayer) liftShadow(group.findOne('.card'), false);
+    group.to({
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      duration: seconds,
+      easing: Konva.Easings.BackEaseOut,
+    });
+    this.run();
+  }
+
+  run() {
+    if (!this.motion.isRunning()) this.motion.start();
+  }
+
+  step(frame) {
+    const now = performance.now();
+    let busy = false;
+    for (const [id, target] of Object.entries(this.state.drags)) {
+      if (this.pinned.has(id) || !this.shown.has(id)) continue;
+      this.show(id, approach(this.shown.get(id), target, frame.timeDiff, REMOTE_TAU_MS));
+      busy = true;
+    }
+    for (const [id, run] of this.settling) {
+      const k = Math.min(1, (now - run.start) / run.ms);
+      this.show(id, k < 1 ? lerp(run.from, run.target, backOut(k)) : run.target);
+      if (k < 1) busy = true;
+      else this.ground(id);
+    }
+    if (!busy) this.motion.stop();
+  }
+
+  ground(id) {
+    this.settling.delete(id);
+    const group = this.nodes.get(id);
+    if (group && group.getLayer() !== this.layer) group.moveTo(this.layer);
+  }
+
+  add(id, { animate = false } = {}) {
     this.nodes.get(id)?.destroy();
-    const group = build();
+    this.shown.delete(id);
+    const group = build(id);
     this.nodes.set(id, group);
     this.layer.add(group);
     this.update(id);
@@ -113,10 +243,13 @@ export class NoteLayer {
     });
   }
 
-  remove(id, { animate }) {
+  remove(id, { animate = false } = {}) {
     const group = this.nodes.get(id);
     if (!group) return;
     this.nodes.delete(id);
+    this.shown.delete(id);
+    this.settling.delete(id);
+    this.pinned.delete(id);
     if (!animate) {
       group.destroy();
       return;

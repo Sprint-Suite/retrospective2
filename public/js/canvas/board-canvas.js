@@ -4,6 +4,7 @@ import { changedIds } from '../model/diff.js';
 import { refOf } from '../model/style.js';
 import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
 import { drawColumns } from './columns.js';
+import { wireInteraction } from './interaction.js';
 import { NoteLayer } from './notes.js';
 import { createStage } from './stage.js';
 import { wireToolbar } from './toolbar.js';
@@ -12,6 +13,8 @@ const FONT_LOADS = ['400 18px "Hanken Grotesk"', '700 22px "Hanken Grotesk"'];
 
 let board = null;
 let session = { state: null, ws: null };
+let interaction = null;
+let refs = 0;
 
 const ANIMATED = new Set(['item_deleted', 'item_restored']);
 
@@ -46,6 +49,17 @@ function rectOf(ref) {
   return { x: box.left + origin.x, y: box.top + origin.y, width: width * s, height: height * s };
 }
 
+function send(msg) {
+  if (session.ws?.readyState === WebSocket.OPEN) session.ws.send(JSON.stringify(msg));
+}
+
+const newRef = () => `b${(refs += 1)}`;
+
+function bodyOf(ref) {
+  const item = itemByRef(ref);
+  return (item && board.notes.node(item.id)?.findOne('.body')) || null;
+}
+
 function render(prev, animate) {
   board.notes.sync(session.state, changedIds(prev, session.state), { animate });
   resizeBoard();
@@ -64,6 +78,8 @@ function build() {
   const notes = new NoteLayer(stage.layers, { person: personOf });
   board = { stage, columns, notes, container, height: null };
   wireToolbar(stage, container);
+  const getState = () => session.state;
+  interaction = wireInteraction({ stage, notes, columns, send, getState, newRef });
   window.retroBoard = {
     view() {
       const { zoom, x, y } = stage.getView();
@@ -71,10 +87,9 @@ function build() {
     },
     columns: () => columns.titles(),
     rect: rectOf,
-    label: (ref) => {
-      const item = itemByRef(ref);
-      return item ? (notes.node(item.id)?.findOne('.body').text() ?? null) : null;
-    },
+    label: (ref) => bodyOf(ref)?.text() ?? null,
+    font: (ref) => bodyOf(ref)?.fontSize() ?? null,
+    holder: (ref) => session.state.holds[itemByRef(ref)?.id] ?? null,
   };
   render(null, false);
 }
@@ -95,9 +110,12 @@ export function boardMessage(msg) {
   if (!session.state) return;
   const prev = session.state;
   session.state = applyEvent(prev, msg);
-  if (board) render(prev, ANIMATED.has(msg.type));
+  if (!board) return;
+  render(prev, ANIMATED.has(msg.type));
+  interaction.onEvent(msg);
 }
 
 export function boardDisconnected() {
   session = { ...session, ws: null };
+  interaction?.disconnected();
 }

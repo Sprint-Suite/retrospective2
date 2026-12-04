@@ -114,3 +114,135 @@ test('a note another participant is writing shows who, then the saved text', asy
   expect(box.width).toBeGreaterThan(0);
   cat.close();
 });
+
+// Browser A (page) drags while browser B (guest) watches; Cat seeds the notes over a socket.
+const opened = [];
+test.afterEach(async () => {
+  for (const close of opened.splice(0)) await close();
+});
+
+const probe = (page, name, ref) =>
+  page.evaluate(([fn, r]) => window.retroBoard[fn](r), [name, ref]);
+
+async function watchedBoard(page, browser, boardName, notes) {
+  const links = await createBoard(page, { boardName, yourName: 'David' });
+  await page.getByRole('link', { name: 'Open board' }).click();
+  await page.waitForFunction(() => window.retroBoard !== undefined);
+  const cat = await joinByLink(links.teamLink, 'Cat');
+  opened.push(() => cat.close());
+  for (const geometry of notes) {
+    const item = await cat.create({ w: 180, h: 130, ...geometry });
+    await cat.endEdit(item.id);
+  }
+  const context = await browser.newContext();
+  opened.push(() => context.close());
+  const guest = await context.newPage();
+  await joinWithName(guest, links.teamLink, 'Bea');
+  const last = `#${notes.length}`;
+  for (const p of [page, guest]) await p.waitForFunction((r) => window.retroBoard?.rect(r), last);
+  return guest;
+}
+
+async function centreOf(page, ref) {
+  const box = await probe(page, 'rect', ref);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+async function toClient(page, point) {
+  const box = await page.locator('#board-stage').boundingBox();
+  const { scale, x, y } = await view(page);
+  return { x: box.x + point.x * scale - x, y: box.y + point.y * scale - y };
+}
+
+async function columnOf(page, ref) {
+  const box = await page.locator('#board-stage').boundingBox();
+  const { scale, x } = await view(page);
+  const centre = await centreOf(page, ref);
+  return Math.floor((centre.x - box.x + x) / scale / 400);
+}
+
+async function pickUp(page, ref, by = { x: 30, y: 20 }) {
+  const from = await centreOf(page, ref);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 5 });
+}
+
+test('a note dragged from Keep into Stop lands in Stop for the other browser', async ({
+  page,
+  browser,
+}) => {
+  const guest = await watchedBoard(page, browser, 'Drag across', [{ x: 40, y: 100 }]);
+  expect(await columnOf(guest, '#1')).toBe(0);
+  await pickUp(page, '#1');
+  const target = await toClient(page, { x: 600, y: 300 });
+  await page.mouse.move(target.x, target.y, { steps: 10 });
+  await expect.poll(() => probe(guest, 'holder', '#1')).not.toBeNull();
+  expect(await probe(guest, 'holder', '#1')).toBe(await probe(page, 'holder', '#1'));
+  await page.mouse.up();
+  await expect.poll(() => columnOf(guest, '#1')).toBe(1);
+  await expect.poll(() => probe(guest, 'holder', '#1')).toBeNull();
+});
+
+async function resizeNote(page, ref, anchor, delta) {
+  const box = await probe(page, 'rect', ref);
+  const centre = await centreOf(page, ref);
+  await page.mouse.click(centre.x, centre.y);
+  const grip = { x: box.x + box.width * anchor.x, y: box.y + box.height * anchor.y };
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + delta.x, grip.y + delta.y, { steps: 10 });
+  await page.mouse.up();
+}
+
+test('a corner resize doubles the note and its font; a width-only resize keeps the font', async ({
+  page,
+  browser,
+}) => {
+  const notes = [
+    { x: 40, y: 100 },
+    { x: 40, y: 500 },
+  ];
+  const guest = await watchedBoard(page, browser, 'Resize', notes);
+  const before = await probe(guest, 'rect', '#1');
+  const font = await probe(guest, 'font', '#1');
+  await resizeNote(page, '#1', { x: 1, y: 1 }, { x: before.width, y: before.height });
+  await expect
+    .poll(async () => (await probe(guest, 'rect', '#1')).width / before.width)
+    .toBeCloseTo(2, 1);
+  const after = await probe(guest, 'rect', '#1');
+  expect(Math.abs(after.width / before.width - 2)).toBeLessThan(0.05);
+  expect(Math.abs(after.height / before.height - 2)).toBeLessThan(0.05);
+  expect(Math.abs((await probe(guest, 'font', '#1')) / font - 2)).toBeLessThan(0.05);
+
+  const second = await probe(guest, 'rect', '#2');
+  await resizeNote(page, '#2', { x: 1, y: 0.5 }, { x: second.width, y: 0 });
+  await expect
+    .poll(async () => (await probe(guest, 'rect', '#2')).width / second.width)
+    .toBeCloseTo(2, 1);
+  expect(await probe(guest, 'font', '#2')).toBeCloseTo(font, 5);
+});
+
+test('a note held still for 12 s mid-drag keeps its hold', async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const guest = await watchedBoard(page, browser, 'Hold still', [{ x: 40, y: 100 }]);
+  await pickUp(page, '#1');
+  await expect.poll(() => probe(guest, 'holder', '#1')).not.toBeNull();
+  const holder = await probe(page, 'holder', '#1');
+  await page.waitForTimeout(12_000);
+  expect(await probe(guest, 'holder', '#1')).toBe(holder);
+  await page.mouse.up();
+  await expect.poll(() => probe(guest, 'holder', '#1')).toBeNull();
+});
+
+test('releasing the mouse outside the page ends the drag and the hold', async ({
+  page,
+  browser,
+}) => {
+  const guest = await watchedBoard(page, browser, 'Release outside', [{ x: 40, y: 100 }]);
+  await pickUp(page, '#1');
+  await expect.poll(() => probe(guest, 'holder', '#1')).not.toBeNull();
+  await page.mouse.move(-20, -20, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(() => probe(guest, 'holder', '#1'), { timeout: 3000 }).toBeNull();
+});

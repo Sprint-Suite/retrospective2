@@ -69,13 +69,15 @@ class Client {
     this.send({ type: 'drag', itemId, ...geometry });
   }
 
+  // A release that moves the item echoes its ref on item_moved, not on released.
   release(itemId, geometry) {
-    return this.request({ type: 'release', itemId, ...geometry }, 'released');
+    return this.request({ type: 'release', itemId, ...geometry }, ['released', 'item_moved']);
   }
 
   request(message, expected) {
     const ref = this.send(message);
-    return this.next((m) => m.ref === ref && m.type === expected);
+    const types = [expected].flat();
+    return this.next((m) => m.ref === ref && types.includes(m.type));
   }
 
   close() {
