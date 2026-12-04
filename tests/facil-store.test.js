@@ -191,3 +191,14 @@ test('after a clear only a new facilitator welcome lets a fresh secrets event be
   assert.equal(shared.value.teamSecret, T1);
   assert.equal(shared.value.teamGen, 3);
 });
+
+test('clearing with nothing stored leaves a tombstone, so an epoch-0 secrets event is rejected', async () => {
+  const shared = { value: null };
+  const store = storeOn(shared, fifoLocks());
+  store.allow();
+  const captured = store.epoch();
+  await storeOn(shared, fifoLocks()).clear();
+  await store.updateSecrets(captured, (f) => links.applySecrets(f, AT3));
+  assert.equal(shared.value.epoch, 1);
+  assert.equal(links.hasSecrets(shared.value), false);
+});

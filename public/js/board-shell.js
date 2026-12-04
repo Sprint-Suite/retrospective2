@@ -7,7 +7,6 @@ import {
   clearToken,
   loadFacil,
   saveFacil,
-  clearFacil,
   loadBoardInfo,
   saveBoardInfo,
   forgetBoardInfo,
@@ -84,7 +83,7 @@ function clearProven(store) {
     clearToken(boardId);
     state.token = null;
   }
-  if (store === 'facil') clearFacil(boardId);
+  if (store === 'facil') dropFacil();
 }
 
 const facilStore = createFacilStore({

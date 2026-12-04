@@ -62,7 +62,7 @@ class FacilStore {
 
   clear() {
     this.mayStore = false;
-    return this.update((stored) => stored && clearSecrets(stored));
+    return this.update((stored) => clearSecrets(stored ?? normalise({})));
   }
 }
 

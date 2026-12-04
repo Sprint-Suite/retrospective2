@@ -70,7 +70,7 @@ export const clearToken = (boardId) => remove(TOKEN + boardId);
 export const facilKey = (boardId) => FACIL + boardId;
 export const loadFacil = (boardId) => readJson(FACIL + boardId);
 export const saveFacil = (boardId, facil) => write(FACIL + boardId, JSON.stringify(facil));
-export const clearFacil = (boardId) => remove(FACIL + boardId);
+const clearFacil = (boardId) => remove(FACIL + boardId);
 
 // Display-only details for the splash's "Your boards" list.
 export const loadBoardInfo = (boardId) => readJson(BOARD + boardId);
