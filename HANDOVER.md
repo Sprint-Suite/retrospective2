@@ -1,8 +1,8 @@
 # Handover — Retro Whiteboard rebuild
 
-**Current position (2026-12-04):** Stage 4 (Facilitator) is complete on `feat/whiteboard-stage4`. It delivers Tidy/Undo tidy, the shared timer, actions (Create action, drag into Actions, drop on an action, links, owner) and moderation (Remove, Lock, Share/Issue new team link, Regenerate facilitator link), plus per-secret link generations in the browser. It was built through subagent-driven development, with a per-task review, a whole-branch review and ChatGPT's stage review, and had one fix wave plus follow-ups from ChatGPT's fix-wave debate (cross-tab link storage serialized with Web Locks). David ruled on the one escalation: add a role epoch to the browser's link storage. The PR is open for David to merge.
+**Current position (2026-12-04):** Stage 4 (Facilitator) is merged (PR #8). Stage 5 (Export, retention, ship) is built on `feat/whiteboard-stage5`, pending review. The production cutover from the card app follows the merge, from `docs/deployment.md`.
 
-**Next:** once the Stage 4 PR merges, write the Stage 5 plan (Export, retention, ship) against the code as built, and take it through a TagTeam debate before building.
+**Next:** review and merge Stage 5, then run the cutover on `ssh ionos` one command at a time.
 
 **Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · roadmap `docs/superpowers/plans/2026-12-03-whiteboard-roadmap.md` · Stage 4 plan `docs/superpowers/plans/2026-12-04-whiteboard-stage4-facilitator.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
