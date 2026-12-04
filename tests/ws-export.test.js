@@ -157,7 +157,7 @@ test('creating a note counts notes_created; creating an action does not', async 
   assert.equal(counter('notes_created'), 1);
 });
 
-test('a reply over EXPORT_MAX_BYTES is refused too_large, uncounted and unthrottled', async () => {
+test('a too_large refusal is uncounted but throttles the next attempt', async () => {
   await start();
   const { a } = await room();
   const saved = limits.EXPORT_MAX_BYTES;
@@ -169,25 +169,39 @@ test('a reply over EXPORT_MAX_BYTES is refused too_large, uncounted and unthrott
     limits.EXPORT_MAX_BYTES = saved;
   }
   assert.equal(counter('exports'), 0);
-  assert.equal((await exportAs(a, 'json', 'e2')).type, 'export');
+  env.clock.t += 2999;
+  const early = await exportAs(a, 'json', 'e2');
+  assert.deepEqual([early.type, early.code], ['refused', 'too_soon']);
+  env.clock.t += 1;
+  assert.equal((await exportAs(a, 'json', 'e3')).type, 'export');
 });
 
-test('a reply that would take the socket over its buffer ceiling is refused busy', async () => {
+// The server socket's bufferedAmount reads as `buffered.bytes`.
+async function startWithBuffered(buffered) {
   const real = createRoutes();
   await start({
     ...real,
     export: (ctx, conn, msg) => {
       Object.defineProperty(conn.ws, 'bufferedAmount', {
         configurable: true,
-        get: () => LIMITS.maxBufferedBytes - 100,
+        get: () => buffered.bytes,
       });
       return real.export(ctx, conn, msg);
     },
   });
+}
+
+// No throttle is stamped, so the immediate retry is served: the refusal came before any build.
+test('a socket that could not take the largest reply is refused busy before building', async () => {
+  const buffered = { bytes: LIMITS.maxBufferedBytes - limits.EXPORT_MAX_BYTES + 1 };
+  await startWithBuffered(buffered);
   const { a } = await room();
   const reply = await exportAs(a, 'csv');
   assert.deepEqual([reply.type, reply.code], ['refused', 'busy']);
   assert.equal(counter('exports'), 0);
+  buffered.bytes = LIMITS.maxBufferedBytes - limits.EXPORT_MAX_BYTES;
+  assert.equal((await exportAs(a, 'csv', 'e2')).type, 'export');
+  assert.equal(counter('exports'), 1);
 });
 
 const CTRL = '\u0001';
