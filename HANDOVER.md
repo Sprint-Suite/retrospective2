@@ -1,24 +1,24 @@
 # Handover — Retro Whiteboard rebuild
 
-**Current position (2026-12-04):** Stage 4 (Facilitator) is merged (PR #8). Stage 5 (Export, retention, ship) is built on `feat/whiteboard-stage5`, pending review. The production cutover from the card app follows the merge, from `docs/deployment.md`.
+**Current position (2026-12-04):** Stage 5 (Export, retention, ship) is complete on `feat/whiteboard-stage5`: export (CSV, activity CSV, JSON, Copy for Confluence) and Delete board over the WebSocket (David's ruling; the HMAC HTTP tokens and `RETRO_TOKEN_KEY` are gone), daily counters, `counters` maintenance command, privacy page with `david@sprintsuite.uk`, deploy files and the cutover runbook. Reviewed per task, whole-branch, and by ChatGPT (stage review plus a verification debate on the fix wave).
 
-**Next:** review and merge Stage 5, then run the cutover on `ssh ionos` one command at a time.
+**Next:** David merges the Stage 5 PR after its manual checks (paste into Confluence Cloud; open the CSV in Excel). Then run the cutover in `docs/deployment.md` ("Cutover from the card app") on `ssh ionos`, one command at a time, at a quiet time (the site is down from stopping the old app to starting the new one). Set a reminder for the 30-day removal date the cutover records. Then fix the local dev units (`retro-ws.service`, `retrospective.service` crash-loop on this machine).
 
-**Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · roadmap `docs/superpowers/plans/2026-12-03-whiteboard-roadmap.md` · Stage 4 plan `docs/superpowers/plans/2026-12-04-whiteboard-stage4-facilitator.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
+**Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · Stage 5 plan `docs/superpowers/plans/2026-12-04-whiteboard-stage5-ship.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
-**Protocol facts Stage 5 builds on:** Facilitator-only routes go through `requireFacilitator` (`lib/ws/routeKit.js`). Secrets leave the server only through `sendSecrets` (`lib/ws/linkRoutes.js`). Items reach the wire only through `wireItem`/`wireItems` (`lib/items.js`); actions carry `owner` and `links: [{ noteId, number }]`, and a link to a purged note keeps its number. Board-level state is the `board` object (`lib/ws/boardEvents.js`). Browser link storage is serialized with Web Locks (`public/js/session.js`, rules in `public/js/model/links.js`); a browser without Web Locks cannot share links.
-
-## Carried forward — must land in Stage 5
-
-- Export (CSV/JSON/Confluence) must read links via `linksByAction`: a link whose note is deleted or purged shows `#14 (deleted)`, and owner is free text.
-- Delete now: the HMAC HTTP token must be revoked by Remove and by Regenerate (both end sessions).
-- An offline facilitator who keeps the role after another facilitator's removal holds stale links until they Regenerate or Share; Stage 5's UI copy may mention it.
-- Old `retros.db` cutover: backup, 30-day retention, destruction.
-- A maintenance `sweep` run while the service holds a read transaction can throw `CheckpointIncompleteError`. Retry it, or relax the checkpoint requirement for maintenance commands.
-- `. ./.env` (bash) and systemd `EnvironmentFile` parse quotes and `$` differently, so keep env values plain or document it.
-- Local dev units `retrospective.service`/`retro-ws.service` crash-loop ("PUBLIC_ORIGIN is required"; CHDIR error). Fix the local env when deploy files are rewritten.
+**Protocol facts:** Facilitator-only routes go through `requireFacilitator` (`lib/ws/routeKit.js`), which re-reads the role from the database. Export and delete are `lib/ws/exportRoutes.js`; `buildExport` (`lib/exportData.js`) is the single source for every export format. Secrets leave the server only through `sendSecrets` (`lib/ws/linkRoutes.js`).
 
 ## Logged, no deadline
+
+Stage 5:
+- Export: an open Export menu stays live after a disconnect (Copy waits until the next disconnect); a disconnect during a download is silent; the 1 s per-board gate can briefly block a second facilitator.
+- `deleteNow` has no guard for a missing board name (the server still checks the name).
+- `facilitator.js` `wire()` is near 30 lines.
+- Tests: the ws-delete "never answers close" test exercises the flush path, not the fallback timer; the busy-checkpoint sweep test waits about 5 s; Activity CSV `moved` shows raw column keys.
+- `counters` prints only days with rows.
+- Runbook (fails closed): template units from `list-unit-files` can halt the pre-flight; a oneshot service recorded active mismatches on rollback; the removal guard's `cmp` fails after a release changes the unit; the map grep skips `nginx.conf`.
+- The `board-actions` Create-action e2e flakes under load (same `select()` race as below).
+
 
 Stage 4:
 - A removed facilitator who was mid-edit loses the draft on the removed screen.
