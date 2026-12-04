@@ -1,35 +1,21 @@
 const { test, expect } = require('@playwright/test');
-const { createBoard, joinWithName, teamMember } = require('./helpers/boards');
+const {
+  joinWithName,
+  teamMember,
+  newContext,
+  closeContexts,
+  joinAs,
+  facilitatorBoard,
+  clipboard,
+  confirmIn,
+  menuItem,
+  lockBoard,
+  shareNewLink,
+} = require('./helpers/boards');
 const { joinByLink } = require('./helpers/wsClient');
 
-const contexts = [];
-test.afterEach(async () => {
-  for (const context of contexts.splice(0)) await context.close();
-});
+test.afterEach(closeContexts);
 
-async function newContext(browser, baseURL) {
-  const context = await browser.newContext();
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
-  contexts.push(context);
-  return context;
-}
-
-async function joinAs(browser, baseURL, url, name) {
-  const page = await (await newContext(browser, baseURL)).newPage();
-  await joinWithName(page, url, name);
-  await expect(teamMember(page, name)).toContainText('(You)');
-  return page;
-}
-
-async function facilitatorBoard(page, baseURL, boardName) {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
-  const links = await createBoard(page, { boardName, yourName: 'Ann' });
-  await page.getByRole('link', { name: 'Open board' }).click();
-  await expect(teamMember(page, 'Ann')).toContainText('Facilitator');
-  return links;
-}
-
-const clipboard = (page) => page.evaluate(() => navigator.clipboard.readText());
 const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
 const seconds = (text) => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
 const clockOf = async (page) => seconds(await page.locator('#timer-display').textContent());
@@ -44,21 +30,9 @@ async function linksVerified(page, boardId) {
     .toBe(true);
 }
 
-async function confirmIn(page, label) {
-  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
-}
-
-async function menuItem(page, name) {
-  await page.getByRole('button', { name: 'More facilitator actions' }).click();
-  return page.getByRole('menuitem', { name });
-}
-
 async function lockAndShare(page) {
-  await (await menuItem(page, 'Lock board')).click();
-  await confirmIn(page, 'Lock board');
-  await page.getByRole('button', { name: 'Share new link' }).click();
-  await expect.poll(() => clipboard(page)).toMatch(/#t=/);
-  return clipboard(page);
+  await lockBoard(page);
+  return shareNewLink(page);
 }
 
 test('a member sees the clock but no timer controls, Tidy or Remove', async ({

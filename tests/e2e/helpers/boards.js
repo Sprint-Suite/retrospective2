@@ -28,4 +28,75 @@ function teamMember(page, name) {
     .filter({ has: page.locator('.member-name', { hasText: name }) });
 }
 
-module.exports = { createBoard, joinWithName, teamMember };
+const contexts = [];
+
+// Pages opened through newContext/joinAs live until closeContexts() runs in afterEach.
+async function allowClipboard(context, baseURL) {
+  // WebKit has no clipboard permission to grant; its tests cannot read what Share copied.
+  if (context.browser().browserType().name() !== 'webkit') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
+  }
+}
+
+async function newContext(browser, baseURL) {
+  const context = await browser.newContext();
+  await allowClipboard(context, baseURL);
+  contexts.push(context);
+  return context;
+}
+
+async function closeContexts() {
+  for (const context of contexts.splice(0)) await context.close();
+}
+
+async function joinAs(browser, baseURL, url, name) {
+  const page = await (await newContext(browser, baseURL)).newPage();
+  await joinWithName(page, url, name);
+  await expect(teamMember(page, name)).toContainText('(You)');
+  return page;
+}
+
+async function facilitatorBoard(page, baseURL, boardName) {
+  await allowClipboard(page.context(), baseURL);
+  const links = await createBoard(page, { boardName, yourName: 'Ann' });
+  await page.getByRole('link', { name: 'Open board' }).click();
+  await expect(teamMember(page, 'Ann')).toContainText('Facilitator');
+  return links;
+}
+
+const clipboard = (page) => page.evaluate(() => navigator.clipboard.readText());
+
+async function confirmIn(page, label) {
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+}
+
+async function menuItem(page, name) {
+  await page.getByRole('button', { name: 'More facilitator actions' }).click();
+  return page.getByRole('menuitem', { name });
+}
+
+async function lockBoard(page) {
+  await (await menuItem(page, 'Lock board')).click();
+  await confirmIn(page, 'Lock board');
+}
+
+async function shareNewLink(page) {
+  await page.getByRole('button', { name: 'Share new link' }).click();
+  await expect.poll(() => clipboard(page)).toMatch(/#t=/);
+  return clipboard(page);
+}
+
+module.exports = {
+  createBoard,
+  joinWithName,
+  teamMember,
+  newContext,
+  closeContexts,
+  joinAs,
+  facilitatorBoard,
+  clipboard,
+  confirmIn,
+  menuItem,
+  lockBoard,
+  shareNewLink,
+};
