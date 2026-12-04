@@ -6,7 +6,6 @@ This guide covers a simple production deployment for the Retrospective app on a 
 
 - Merge the accepted feature branch into `main`.
 - Create the production env file from `.env.example` (never commit it).
-- Generate `RETRO_TOKEN_KEY` with `openssl rand -hex 32` and keep it private.
 - Set `PUBLIC_ORIGIN` to the final HTTPS origin and the real `TURNSTILE_*` site key, secret and expected hostname.
 - Store the database under `/var/lib/retrospective/`, outside the Git checkout.
 - Run the app under `systemd` with the unit in `deploy/systemd/`.
@@ -60,26 +59,19 @@ sudo chown root:retrospective .env
 sudo chmod 640 .env
 ```
 
-Generate the token key and put it in the env file as `RETRO_TOKEN_KEY`:
-
-```bash
-openssl rand -hex 32
-```
-
 Edit the env file and set the live values:
 
 ```env
 NODE_ENV=production
 PORT=3001
 PUBLIC_ORIGIN=https://retro.example.com
-RETRO_TOKEN_KEY=<64-hex-characters>
 TURNSTILE_SITE_KEY=<site-key>
 TURNSTILE_SECRET_KEY=<secret-key>
 TURNSTILE_EXPECTED_HOSTNAME=retro.example.com
 WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db
 ```
 
-With `NODE_ENV=production` the app refuses to start if `RETRO_TOKEN_KEY`, `TURNSTILE_*` or `PUBLIC_ORIGIN` is missing. `WHITEBOARD_DB_PATH` is set both here and in the unit, so the service and the maintenance commands open the same file; without it both fall back to `data/whiteboard.db` inside the checkout. The old `retros.db` is not read or written by this app.
+With `NODE_ENV=production` the app refuses to start if `TURNSTILE_*` or `PUBLIC_ORIGIN` is missing. `WHITEBOARD_DB_PATH` is set both here and in the unit, so the service and the maintenance commands open the same file; without it both fall back to `data/whiteboard.db` inside the checkout. The old `retros.db` is not read or written by this app.
 
 The app creates and migrates the database itself when it starts.
 

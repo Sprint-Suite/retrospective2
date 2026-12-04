@@ -9,12 +9,10 @@ const { openDb } = require('../lib/db');
 const { createRateLimiter } = require('../lib/rateLimit');
 const { readConfig } = require('../lib/config');
 
-const KEY_HEX = 'ab'.repeat(32);
 const CONFIG = {
   port: 0,
   dbPath: ':memory:',
   publicOrigin: 'https://sprintretro.uk',
-  tokenKey: Buffer.alloc(32, 7),
   createLimitPerHour: 10,
   turnstile: { siteKey: 'site-key-1', secret: 's', expectedHostname: 'sprintretro.uk' },
 };
@@ -230,7 +228,6 @@ test('logs contain neither names nor secrets', async () => {
 });
 
 const FULL_ENV = {
-  RETRO_TOKEN_KEY: KEY_HEX,
   TURNSTILE_SITE_KEY: 'site',
   TURNSTILE_SECRET_KEY: 'secret',
   PUBLIC_ORIGIN: 'https://sprintretro.uk',
@@ -238,7 +235,7 @@ const FULL_ENV = {
 
 test('readConfig parses a complete environment', () => {
   const c = readConfig({ ...FULL_ENV, NODE_ENV: 'production' });
-  assert.equal(c.tokenKey.length, 32);
+  assert.equal(c.tokenKey, undefined);
   assert.equal(c.port, 3001);
   assert.equal(c.createLimitPerHour, 10);
   assert.equal(c.publicOrigin, 'https://sprintretro.uk');
@@ -257,23 +254,6 @@ test('readConfig honours CREATE_LIMIT_PER_HOUR, PORT and WHITEBOARD_DB_PATH', ()
   assert.equal(c.port, 4000);
   assert.equal(c.dbPath, '/tmp/x.db');
 });
-
-test('readConfig throws in production without RETRO_TOKEN_KEY', () => {
-  const env = { ...FULL_ENV, NODE_ENV: 'production' };
-  delete env.RETRO_TOKEN_KEY;
-  assert.throws(() => readConfig(env), /RETRO_TOKEN_KEY/);
-});
-
-for (const bad of ['', 'abc', 'zz'.repeat(32), 'ab'.repeat(31), 'ab'.repeat(33)]) {
-  test(`readConfig rejects RETRO_TOKEN_KEY ${JSON.stringify(bad.slice(0, 8))} (${bad.length} chars)`, () => {
-    for (const NODE_ENV of ['production', 'development']) {
-      assert.throws(
-        () => readConfig({ ...FULL_ENV, NODE_ENV, RETRO_TOKEN_KEY: bad }),
-        /RETRO_TOKEN_KEY/,
-      );
-    }
-  });
-}
 
 for (const name of ['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'PUBLIC_ORIGIN']) {
   test(`readConfig throws without ${name}`, () => {
