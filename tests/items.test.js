@@ -159,3 +159,28 @@ test('columnOf uses the item centre', () => {
   assert.equal(columnOf({ x: 0, w: 180 }), 'keep');
   assert.equal(columnOf({ x: 1420, w: 180 }), 'actions');
 });
+
+test('actionSlot takes the first free Tidy slot in the Actions column', () => {
+  const { make, db, boardId } = setup();
+  assert.deepEqual(items.actionSlot([]), { x: 1213, y: 72, w: 180, h: 130 });
+  const taken = make('action');
+  const at = (x, y) => ({ ...taken, x, y, w: 180, h: 130 });
+  assert.deepEqual(items.actionSlot([at(1213, 72)]), { x: 1407, y: 72, w: 180, h: 130 });
+  assert.deepEqual(items.actionSlot([at(1213, 72), at(1407, 72)]), {
+    x: 1213,
+    y: 218,
+    w: 180,
+    h: 130,
+  });
+  // A note anywhere overlapping the slot blocks it too.
+  assert.deepEqual(items.actionSlot([at(1100, 100)]), { x: 1407, y: 72, w: 180, h: 130 });
+  assert.equal(items.listLiveItems(db, boardId).length, 1);
+});
+
+test('actionSlot falls back below the lowest Actions item, clamped to the board', () => {
+  const full = [];
+  for (let y = 0; y < GEOMETRY.maxHeight; y += 100) full.push({ x: 1200, y, w: 540, h: 100 });
+  const slot = items.actionSlot(full);
+  assert.equal(slot.x, 1213);
+  assert.equal(slot.y, GEOMETRY.maxHeight - 130);
+});
