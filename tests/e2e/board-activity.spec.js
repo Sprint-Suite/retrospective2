@@ -99,3 +99,43 @@ test('an unrelated event keeps both lists scrolled and the Restore button in pla
   expect(tops[1]).toBe(120);
   expect(await button.evaluate((node) => node.isConnected)).toBe(true);
 });
+
+// Routes the page's board socket so the test can cut it and hold reconnection off.
+async function cuttableSocket(page) {
+  const route = { live: true, server: null, stuck: null };
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    if (route.live) route.server = ws.connectToServer();
+    else route.stuck = ws;
+  });
+  return route;
+}
+
+test('while reconnecting the Note tool and Restore are disabled, and come back on welcome', async ({
+  page,
+}) => {
+  const route = await cuttableSocket(page);
+  const links = await createBoard(page, { boardName: 'Offline controls', yourName: 'Ann' });
+  await openBoard(page);
+  const cat = await joinByLink(links.teamLink, 'Cat');
+  opened.push(() => cat.close());
+  const item = await cat.create(NOTE);
+  await cat.request({ type: 'delete', itemId: item.id }, 'item_deleted');
+  const noteTool = page.locator('#note-tool');
+  const restoreButton = page.locator('.act-deleted .act-restore');
+  await expect(restoreButton).toBeEnabled();
+  await expect(noteTool).toBeEnabled();
+
+  route.live = false;
+  await route.server.close();
+  await expect(noteTool).toBeDisabled();
+  await expect(noteTool).toHaveAttribute('title', 'Reconnecting…');
+  await expect(restoreButton).toBeDisabled();
+  await expect.poll(() => route.stuck !== null).toBe(true);
+
+  route.live = true;
+  await route.stuck.close();
+  await expect(noteTool).toBeEnabled({ timeout: 10_000 });
+  await expect(restoreButton).toBeEnabled();
+  await restoreButton.click();
+  await expect.poll(() => probe(page, 'rect', REF)).not.toBeNull();
+});

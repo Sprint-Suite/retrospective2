@@ -50,8 +50,14 @@ export function initialState(welcome) {
     edits: byItem(welcome.edits),
     deleted: Object.fromEntries(welcome.deleted.map((item) => [item.id, item])),
     drags: {},
+    connected: true,
   };
 }
+
+// Between a disconnect and the next welcome nothing may change the board: the socket
+// would drop the message silently. Every mutation control asks this one predicate.
+export const canMutate = (state) => state?.connected === true;
+export const disconnected = (state) => ({ ...state, connected: false });
 
 // Deleted items this session may restore: newest deletion first, then id.
 export function restorable(state) {

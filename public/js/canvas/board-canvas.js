@@ -2,7 +2,9 @@
 import {
   applyEvent,
   canChangeText,
+  canMutate,
   columnOf,
+  disconnected,
   forgetDeleted,
   initialState,
 } from '../board-state.js';
@@ -117,6 +119,13 @@ function renderPanel() {
   if (root && session.state) renderActivity(root, session.state, { onRestore: restore });
 }
 
+// Every control that can change the board, after the connection comes or goes.
+function refreshControls() {
+  renderPanel();
+  menu?.refresh();
+  tool?.refresh();
+}
+
 function onRestoreRefused(msg) {
   if (msg.type !== 'refused' || !restores.delete(msg.ref)) return;
   if (msg.code === 'gone') {
@@ -181,7 +190,8 @@ function makeOverlay(container, stage, notes) {
   stage.onViewChange((view) => editor.onView(view));
   stage.stage.on('dblclick dbltap', (event) => {
     const item = session.state.items[event.target.findAncestor?.('.note', true)?.id()];
-    if (item && canChangeText(session.state, item)) editor.open(item, newRef());
+    const allowed = item && canMutate(session.state) && canChangeText(session.state, item);
+    if (allowed) editor.open(item, newRef());
   });
   return editor;
 }
@@ -234,6 +244,7 @@ function build() {
     columns,
     button: document.getElementById('note-tool'),
     canCreate: () => overlay.canCreate(),
+    online: () => canMutate(session.state),
     colour: () => personOf(session.state.me)?.colour ?? '#f2f2f2',
     onPlace: place,
   });
@@ -249,7 +260,7 @@ export async function startBoard(welcome, link) {
   if (board) {
     render(prev, false);
     overlay.welcomed(session.state);
-    renderPanel();
+    refreshControls();
     return;
   }
   await fontsReady();
@@ -274,7 +285,9 @@ export function boardMessage(msg) {
 export function boardDisconnected() {
   creates.clear();
   restores.clear();
+  if (session.state) session.state = disconnected(session.state);
   tool?.disarm();
   interaction?.disconnected();
   overlay?.disconnected();
+  if (board) refreshControls();
 }

@@ -5,6 +5,7 @@ import { clampToBoard } from '../model/view.js';
 
 const GHOST = { opacity: 0.85, rotation: 3, shadowBlur: 18, shadowOpacity: 0.3 };
 const BLOCKED_TITLE = 'Finish your current note first';
+const OFFLINE_TITLE = 'Reconnecting…';
 const MOVE_SLOP_PX = 6;
 const { w: WIDTH, h: HEIGHT } = BOARD.standard;
 
@@ -25,9 +26,10 @@ function makeGhost(colour) {
 }
 
 class NoteTool {
-  // stage is the stage API; colour() is the author's colour; onPlace(geometry) sends the create.
-  constructor({ stage, button, columns, canCreate, colour, onPlace }) {
-    Object.assign(this, { stage, button, columns, canCreate, colour, onPlace });
+  // stage is the stage API; colour() is the author's colour; onPlace(geometry) sends the create;
+  // online() is false between a disconnect and the next welcome.
+  constructor({ stage, button, columns, canCreate, online, colour, onPlace }) {
+    Object.assign(this, { stage, button, columns, canCreate, online, colour, onPlace });
     this.konva = stage.stage;
     this.ghost = null;
     this.down = null;
@@ -74,9 +76,10 @@ class NoteTool {
   }
 
   refresh() {
-    const allowed = this.canCreate();
+    const online = this.online();
+    const allowed = online && this.canCreate();
     this.button.disabled = !allowed;
-    this.button.title = allowed ? '' : BLOCKED_TITLE;
+    this.button.title = online ? (allowed ? '' : BLOCKED_TITLE) : OFFLINE_TITLE;
     if (!allowed && this.ghost) this.disarm();
   }
 

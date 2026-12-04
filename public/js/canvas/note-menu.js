@@ -1,5 +1,5 @@
 // A small menu floating above the selected note: Edit and Delete, for whoever may change it.
-import { canChangeText } from '../board-state.js';
+import { canChangeText, canMutate } from '../board-state.js';
 import { toScreen } from '../model/view.js';
 import { el } from '../ui.js';
 
@@ -35,7 +35,7 @@ export function createNoteMenu(deps) {
     const state = deps.getState();
     const item = current();
     const idle = item && !state.holds[item.id] && !deps.editing(item.id);
-    return idle && canChangeText(state, item) ? item : null;
+    return idle && canMutate(state) && canChangeText(state, item) ? item : null;
   }
 
   function refresh() {

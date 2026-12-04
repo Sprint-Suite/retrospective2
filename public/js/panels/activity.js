@@ -1,5 +1,5 @@
 // The Activity and Deleted-notes panel. Every piece of user text goes through textContent.
-import { canChangeText, restorable } from '../board-state.js';
+import { canChangeText, canMutate, restorable } from '../board-state.js';
 import { refOf } from '../model/style.js';
 import { el } from '../ui.js';
 
@@ -48,9 +48,10 @@ export function deletedLabel(item) {
 const clock = (at) =>
   new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-function restoreButton(onRestore, itemId) {
+function restoreButton(state, onRestore, itemId) {
   const button = el('button', 'lp-btn-outline act-restore', 'Restore');
   button.type = 'button';
+  button.disabled = !canMutate(state);
   button.addEventListener('click', () => onRestore(itemId));
   return button;
 }
@@ -64,13 +65,13 @@ function row(state, entry, onRestore) {
     el('span', 'act-text', describe(entry)),
     el('time', 'act-time', clock(entry.at)),
   );
-  if (canRestoreEntry(state, entry)) item.append(restoreButton(onRestore, entry.itemId));
+  if (canRestoreEntry(state, entry)) item.append(restoreButton(state, onRestore, entry.itemId));
   return item;
 }
 
-function deletedRow(item, onRestore) {
+function deletedRow(state, item, onRestore) {
   const line = el('li', 'act-row');
-  line.append(el('span', 'act-text', deletedLabel(item)), restoreButton(onRestore, item.id));
+  line.append(el('span', 'act-text', deletedLabel(item)), restoreButton(state, onRestore, item.id));
   return line;
 }
 
@@ -105,11 +106,12 @@ export function renderActivity(root, state, { onRestore }) {
   if (!panels.has(root)) panels.set(root, buildPanel(root));
   const { activity, heading, deleted } = panels.get(root);
   const newest = state.activity.slice(-SHOWN).reverse();
+  const online = canMutate(state);
   syncList(
     activity,
     newest.map((entry) => ({
       key: String(entry.id),
-      sig: String(canRestoreEntry(state, entry)),
+      sig: `${canRestoreEntry(state, entry)} ${online}`,
       make: () => row(state, entry, onRestore),
     })),
   );
@@ -119,8 +121,8 @@ export function renderActivity(root, state, { onRestore }) {
     deleted,
     items.map((item) => ({
       key: item.id,
-      sig: deletedLabel(item),
-      make: () => deletedRow(item, onRestore),
+      sig: `${online} ${deletedLabel(item)}`,
+      make: () => deletedRow(state, item, onRestore),
     })),
   );
 }

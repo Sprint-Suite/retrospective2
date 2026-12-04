@@ -196,3 +196,13 @@ test('canChangeText is true for the author and a facilitator, false for others',
   assert.equal(mod.canChangeText(as('fac'), theirs), true);
   assert.equal(mod.canChangeText(as(ME), theirs), false);
 });
+
+test('canMutate is true from a welcome until a disconnect, and events keep it off', () => {
+  const live = withItem();
+  assert.equal(mod.canMutate(live), true);
+  const offline = mod.disconnected(live);
+  assert.equal(mod.canMutate(offline), false);
+  assert.equal(mod.canMutate(mod.applyEvent(offline, entry(1))), false);
+  assert.equal(mod.canMutate(mod.initialState(WELCOME)), true);
+  assert.equal(mod.canMutate(null), false);
+});

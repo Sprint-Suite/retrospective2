@@ -1,7 +1,7 @@
 // Pointer gestures on notes: a lifted Konva drag to move, a Transformer to resize,
 // and the server hold each one needs. Gesture rules live in model/gesture.js.
 import { Konva } from './konva.js';
-import { BOARD, columnOf } from '../board-state.js';
+import { BOARD, canMutate, columnOf } from '../board-state.js';
 import {
   endGesture,
   gestureDisconnected,
@@ -47,7 +47,7 @@ function tick(ctx) {
 
 function begin(ctx, id, kind) {
   const item = itemOf(ctx, id);
-  if (!item) return false;
+  if (!item || !canMutate(ctx.getState())) return false;
   apply(ctx, id, startGesture(item, ctx.newRef(), kind));
   ctx.current = id;
   ctx.target = ctx.notes.shownAt(id);
