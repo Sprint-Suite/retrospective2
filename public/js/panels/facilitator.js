@@ -1,6 +1,7 @@
 // The facilitator's banner controls: Tidy / Undo tidy, Invite or Share new link, and the ⋯
 // menu (Lock board, Copy facilitator link, Regenerate facilitator link), plus Remove on Team
-// rows. The server is the authority on the role; these are hidden from everyone else.
+// rows. Invite shows whenever this browser holds a proven team link; Share new link only
+// on a locked board without one. The server is the authority on the role; these are hidden from everyone else.
 // Link secrets belong to the shell: `links()` says which links are proven current, and
 // copyInvite / copyFacilitator copy them.
 import { canMutate, isFacilitator } from '../board-state.js';
@@ -17,6 +18,9 @@ const REFUSALS = {
   not_locked: () => 'Lock the board before sharing a new link',
   gone: () => 'That person has already been removed',
 };
+// A copy outside a click may be refused (Safari, iPad); Invite is shown by then, so it
+// copies the same link inside its own click.
+const SHARED = ['New team link copied', 'New team link ready. Press Invite to copy it.'];
 const LOCK = {
   title: 'Lock the board?',
   body: 'The current team link stops working. People already on the board stay. Share new link invites anyone still to join.',
@@ -122,7 +126,7 @@ class FacilitatorPanel {
     if (type === undefined) return;
     this.pending.delete(msg.ref);
     if (msg.type === 'refused') showToast((REFUSALS[msg.code] ?? REFUSALS.forbidden)(msg));
-    else if (msg.type === 'secrets' && type === 'share') this.copyInvite();
+    else if (msg.type === 'secrets' && type === 'share') this.copyInvite(...SHARED);
     else if (msg.type === 'secrets' && type === 'regenerate_facilitator') this.copyFacilitator();
   }
 
@@ -136,8 +140,8 @@ class FacilitatorPanel {
     const { locked, tidyUndo } = state.board;
     const usable = this.links();
     tidy.textContent = tidyUndo ? 'Undo tidy' : 'Tidy';
-    invite.hidden = locked || !usable.team;
-    share.hidden = !locked;
+    invite.hidden = !usable.team;
+    share.hidden = !locked || usable.team;
     lock.hidden = locked;
     copyFacilitator.hidden = !usable.facilitator;
     const offline = !canMutate(state);

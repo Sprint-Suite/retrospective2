@@ -245,9 +245,9 @@ function wireNameForm() {
   });
 }
 
-function copyInvite() {
+function copyInvite(copied = 'Team link copied', failed) {
   if (!usable(state.facil).team) return;
-  copyText(teamLink(boardId, state.facil.teamSecret), 'Team link copied');
+  copyText(teamLink(boardId, state.facil.teamSecret), copied, failed);
 }
 
 function copyFacilitator() {

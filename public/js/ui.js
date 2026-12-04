@@ -10,12 +10,14 @@ export function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2400);
 }
 
-export async function copyText(text, confirmation) {
+const COPY_FAILED = 'Copy failed. Select the link and copy it by hand.';
+
+export async function copyText(text, confirmation, failure = COPY_FAILED) {
   try {
     await navigator.clipboard.writeText(text);
     showToast(confirmation);
   } catch {
-    showToast('Copy failed. Select the link and copy it by hand.');
+    showToast(failure);
   }
 }
 

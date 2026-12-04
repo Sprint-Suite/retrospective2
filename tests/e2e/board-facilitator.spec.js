@@ -126,13 +126,45 @@ test('Lock retires the team link, and Share copies one that admits a newcomer', 
   await expect(page.getByRole('button', { name: 'Invite' })).toBeVisible();
 
   const fresh = await lockAndShare(page);
-  await expect(page.getByRole('button', { name: 'Invite' })).toBeHidden();
+  await expect(page.getByText('New team link copied')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share new link' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Invite' })).toBeVisible();
   expect(fresh).not.toBe(links.teamLink);
 
   const late = await (await newContext(browser, baseURL)).newPage();
   await joinWithName(late, links.teamLink, 'Late');
   await expect(late.getByRole('heading', { name: 'This board is locked' })).toBeVisible();
 
+  const cy = await joinAs(browser, baseURL, fresh, 'Cy');
+  await expect(teamMember(cy, 'Cy')).toContainText('Team Member');
+});
+
+test('a refused copy after Share leaves Invite to copy the new link in its own click', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const links = await facilitatorBoard(page, baseURL, 'Share copy refused');
+  await expect(page.getByRole('button', { name: 'Invite' })).toBeVisible();
+  await page.evaluate(() => {
+    const real = navigator.clipboard.writeText.bind(navigator.clipboard);
+    window.clipboardRefuses = true;
+    navigator.clipboard.writeText = (text) =>
+      window.clipboardRefuses ? Promise.reject(new Error('refused')) : real(text);
+  });
+
+  await (await menuItem(page, 'Lock board')).click();
+  await confirmIn(page, 'Lock board');
+  await page.getByRole('button', { name: 'Share new link' }).click();
+  await expect(page.getByText('New team link ready. Press Invite to copy it.')).toBeVisible();
+
+  await page.evaluate(() => {
+    window.clipboardRefuses = false;
+  });
+  await page.getByRole('button', { name: 'Invite' }).click();
+  await expect.poll(() => clipboard(page)).toMatch(/#t=/);
+  const fresh = await clipboard(page);
+  expect(fresh).not.toBe(links.teamLink);
   const cy = await joinAs(browser, baseURL, fresh, 'Cy');
   await expect(teamMember(cy, 'Cy')).toContainText('Team Member');
 });
