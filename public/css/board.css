@@ -474,6 +474,7 @@
 }
 .landing .lp-steps h3::before {
   content: counter(lp-step);
+  content: counter(lp-step) / '';
   display: grid;
   place-items: center;
   flex: none;
