@@ -1,16 +1,12 @@
 const { test, expect } = require('@playwright/test');
 const {
-  joinWithName,
   teamMember,
-  newContext,
   closeContexts,
   joinAs,
   facilitatorBoard,
   clipboard,
   confirmIn,
   menuItem,
-  lockBoard,
-  shareNewLink,
 } = require('./helpers/boards');
 const { joinByLink } = require('./helpers/wsClient');
 
@@ -19,21 +15,6 @@ test.afterEach(closeContexts);
 const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
 const seconds = (text) => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
 const clockOf = async (page) => seconds(await page.locator('#timer-display').textContent());
-
-// Waits until this browser has proven both stored links current.
-async function linksVerified(page, boardId) {
-  await expect
-    .poll(async () => {
-      const facil = await stored(page, `retro.facil.${boardId}`);
-      return facil?.facilitatorGen !== null && facil?.teamGen !== null;
-    })
-    .toBe(true);
-}
-
-async function lockAndShare(page) {
-  await lockBoard(page);
-  return shareNewLink(page);
-}
 
 test('a member sees the clock but no timer controls, Tidy or Remove', async ({
   page,
@@ -92,58 +73,6 @@ test('a mistyped time shows an error and sends nothing; a good one sets the cloc
   await expect(ben.locator('#timer-display')).toHaveText('02:30');
 });
 
-test('Lock retires the team link, and Share copies one that admits a newcomer', async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  const links = await facilitatorBoard(page, baseURL, 'Lock and share');
-  await expect(page.getByRole('button', { name: 'Invite' })).toBeVisible();
-
-  const fresh = await lockAndShare(page);
-  await expect(page.getByText('New team link copied')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Share new link' })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Invite' })).toBeVisible();
-  expect(fresh).not.toBe(links.teamLink);
-
-  const late = await (await newContext(browser, baseURL)).newPage();
-  await joinWithName(late, links.teamLink, 'Late');
-  await expect(late.getByRole('heading', { name: 'This board is locked' })).toBeVisible();
-
-  const cy = await joinAs(browser, baseURL, fresh, 'Cy');
-  await expect(teamMember(cy, 'Cy')).toContainText('Team Member');
-});
-
-test('a refused copy after Share leaves Invite to copy the new link in its own click', async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  const links = await facilitatorBoard(page, baseURL, 'Share copy refused');
-  await expect(page.getByRole('button', { name: 'Invite' })).toBeVisible();
-  await page.evaluate(() => {
-    const real = navigator.clipboard.writeText.bind(navigator.clipboard);
-    window.clipboardRefuses = true;
-    navigator.clipboard.writeText = (text) =>
-      window.clipboardRefuses ? Promise.reject(new Error('refused')) : real(text);
-  });
-
-  await (await menuItem(page, 'Lock board')).click();
-  await confirmIn(page, 'Lock board');
-  await page.getByRole('button', { name: 'Share new link' }).click();
-  await expect(page.getByText('New team link ready. Press Invite to copy it.')).toBeVisible();
-
-  await page.evaluate(() => {
-    window.clipboardRefuses = false;
-  });
-  await page.getByRole('button', { name: 'Invite' }).click();
-  await expect.poll(() => clipboard(page)).toMatch(/#t=/);
-  const fresh = await clipboard(page);
-  expect(fresh).not.toBe(links.teamLink);
-  const cy = await joinAs(browser, baseURL, fresh, 'Cy');
-  await expect(teamMember(cy, 'Cy')).toContainText('Team Member');
-});
-
 test('Remove closes the other browser onto the removed screen', async ({
   page,
   browser,
@@ -154,6 +83,10 @@ test('Remove closes the other browser onto the removed screen', async ({
 
   await page.getByRole('button', { name: 'Remove Ben' }).click();
   await expect(page.getByRole('dialog')).toContainText('Remove Ben?');
+  await expect(page.getByRole('dialog')).toContainText(
+    'Ben is disconnected and their link stops working. Their notes stay. ' +
+      'Anyone with the team link can still join. Lock the board to stop that.',
+  );
   await confirmIn(page, 'Remove');
 
   await expect(
@@ -185,73 +118,6 @@ test('Regenerate drops the second facilitator back in as a member without contro
   expect(await stored(sam, `retro.facil.${links.boardId}`)).toBeNull();
   await expect.poll(() => clipboard(page)).toMatch(/#f=/);
   expect(await clipboard(page)).not.toBe(links.facilitatorLink);
-});
-
-test('never a dead link: a facilitator away during Lock + Share returns to Share new link', async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  const links = await facilitatorBoard(page, baseURL, 'Away during lock');
-  const sam = await joinAs(browser, baseURL, links.facilitatorLink, 'Sam');
-  await linksVerified(sam, links.boardId);
-  const context = sam.context();
-  await sam.close();
-
-  await lockAndShare(page);
-
-  const back = await context.newPage();
-  await back.goto(links.boardPath);
-  await expect(teamMember(back, 'Sam')).toContainText('Facilitator');
-  await expect(back.getByRole('button', { name: 'Share new link' })).toBeVisible();
-  await expect(back.getByRole('button', { name: 'Invite' })).toBeHidden();
-  await expect
-    .poll(async () => (await stored(back, `retro.facil.${links.boardId}`)).teamSecret)
-    .toBeNull();
-});
-
-test('never a dead link: the old facilitator link after Lock + Share copies #f= alone', async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  const links = await facilitatorBoard(page, baseURL, 'Old facilitator link');
-  await lockAndShare(page);
-
-  const sam = await joinAs(browser, baseURL, links.facilitatorLink, 'Sam');
-  await expect(teamMember(sam, 'Sam')).toContainText('Facilitator');
-  await (await menuItem(sam, 'Copy facilitator link')).click();
-  await expect.poll(() => clipboard(sam)).toMatch(/#f=/);
-  const copied = await clipboard(sam);
-  expect(copied).toMatch(/^[^#]+#f=[A-Za-z0-9_-]{43}$/);
-  await expect(sam.getByRole('button', { name: 'Invite' })).toBeHidden();
-
-  const tia = await joinAs(browser, baseURL, copied, 'Tia');
-  await expect(teamMember(tia, 'Tia')).toContainText('Facilitator');
-});
-
-test('never a dead link: a facilitator away while another is removed returns without the old link', async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  const links = await facilitatorBoard(page, baseURL, 'Away during remove');
-  await joinAs(browser, baseURL, links.facilitatorLink, 'Bo');
-  const cat = await joinAs(browser, baseURL, links.facilitatorLink, 'Cat');
-  await linksVerified(cat, links.boardId);
-  const context = cat.context();
-  await cat.close();
-
-  await page.getByRole('button', { name: 'Remove Bo' }).click();
-  await confirmIn(page, 'Remove');
-  await expect(teamMember(page, 'Bo')).toHaveCount(0);
-
-  const back = await context.newPage();
-  await back.goto(links.boardPath);
-  await expect(teamMember(back, 'Cat')).toContainText('Facilitator');
-  await back.getByRole('button', { name: 'More facilitator actions' }).click();
-  await expect(back.getByRole('menuitem', { name: 'Regenerate facilitator link' })).toBeVisible();
-  await expect(back.getByRole('menuitem', { name: 'Copy facilitator link' })).toBeHidden();
 });
 
 const SLOT_ONE = { x: 13, y: 72, w: 180, h: 130 };

@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getBoard } = require('../lib/boards');
+const { listActivity } = require('../lib/activity');
 const {
   startServer,
   makeBoard,
@@ -37,8 +38,8 @@ async function lock(a) {
   return collectUntil(a, 'activity');
 }
 
-async function share(a) {
-  a.send({ type: 'share', ref: 's1' });
+async function share(a, teamGen = 2) {
+  a.send({ type: 'share', ref: 's1', teamGen });
   return collectUntil(a, 'activity');
 }
 
@@ -97,7 +98,7 @@ test('share on a locked board issues a team secret to every facilitator', async 
 
 test('share on an unlocked board is refused not_locked', async () => {
   const { board, a } = await room();
-  await refusedWith(a, { type: 'share' }, 'not_locked');
+  await refusedWith(a, { type: 'share', teamGen: 1 }, 'not_locked');
   assert.equal(getBoard(env.db, board.id).team_gen, 1);
 });
 
@@ -123,8 +124,51 @@ test('check_links compares each secret sent with the current one and changes not
 test('members may not lock, share or check links', async () => {
   const { board, m, mSeen } = await room();
   await refusedWith(m, { type: 'lock' }, 'forbidden');
-  await refusedWith(m, { type: 'share' }, 'forbidden');
+  await refusedWith(m, { type: 'share', teamGen: 1 }, 'forbidden');
   await refusedWith(m, { type: 'check_links', teamSecret: board.team }, 'forbidden');
   assert.equal(getBoard(env.db, board.id).locked, 0);
   assert.equal(mSeen.includes('links_checked'), false);
+});
+
+// Both frames carry the team generation each sender last saw, so only the first can apply.
+async function racedShares(first, second) {
+  first.send({ type: 'share', ref: 'p1', teamGen: 2 });
+  second.send({ type: 'share', ref: 'p2', teamGen: 2 });
+  const issued = await nextOfType(first, 'secrets');
+  const refused = await nextOfType(second, 'refused');
+  return { issued, refused };
+}
+
+function assertOneIssued(board, issued, refused) {
+  assert.equal(issued.ref, 'p1');
+  assert.deepEqual(refused, {
+    type: 'refused',
+    code: 'stale',
+    ref: 'p2',
+    linkGen: { team: 3, facilitator: 1 },
+  });
+  assert.equal(getBoard(env.db, board.id).team_gen, 3);
+}
+
+test('two facilitators sharing from the same generation issue exactly one link', async () => {
+  const { board, a, b } = await room();
+  await lock(a);
+  await nextOfType(b, 'activity');
+  const { issued, refused } = await racedShares(a, b);
+  assertOneIssued(board, issued, refused);
+  const kinds = listActivity(env.db, board.id).map((e) => e.kind);
+  assert.equal(kinds.filter((k) => k === 'link_issued').length, 1);
+  const fresh = await hello(env.url, {
+    boardId: board.id,
+    teamSecret: issued.teamSecret,
+    name: 'Newt',
+  });
+  assert.equal(fresh.reply.type, 'welcome');
+});
+
+test('a duplicate share from one facilitator issues one link and refuses the repeat', async () => {
+  const { board, a } = await room();
+  await lock(a);
+  const { issued, refused } = await racedShares(a, a);
+  assertOneIssued(board, issued, refused);
 });

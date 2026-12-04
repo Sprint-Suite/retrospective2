@@ -22,8 +22,9 @@ import { createLink } from './model/link.js';
 import {
   applyChecked,
   applySecrets,
-  dropStale,
+  mergeFragment,
   normalise,
+  observe,
   unchecked,
   usable,
 } from './model/links.js';
@@ -55,8 +56,7 @@ const state = {
   token: null,
   secret: null,
   expiresAt: null,
-  // The newest board.linkGen seen, and per check_links ref the exact secrets it carried.
-  linkGen: null,
+  // Per check_links ref, the exact secrets it carried.
   checks: new Map(),
 };
 let controls = null;
@@ -107,12 +107,23 @@ function onChecked(msg) {
   const sent = state.checks.get(msg.ref);
   if (!sent) return;
   state.checks.delete(msg.ref);
-  updateFacil((facil) => facil && applyChecked(facil, sent, msg, state.linkGen));
+  updateFacil((facil) => facil && applyChecked(facil, sent, msg));
 }
 
 function onBoard(board) {
-  state.linkGen = board.linkGen;
-  updateFacil((facil) => facil && dropStale(facil, board.linkGen));
+  updateFacil((facil) => facil && observe(facil, board.linkGen));
+}
+
+// A share refused `stale` carries the current generations; they move watermarks only.
+function onStaleShare(linkGen) {
+  updateFacil((facil) => observe(facil ?? normalise({}), linkGen));
+}
+
+// The generation a share must name: the newest any tab has seen. The server refuses a
+// wrong one `stale`, so the floor of 1 only keeps the message well-formed.
+function teamGen() {
+  const facil = normalise(loadFacil(boardId)) ?? state.facil;
+  return Math.max(1, facil?.teamSeen ?? 0);
 }
 
 function onRoleRevoked() {
@@ -132,7 +143,7 @@ function onInvalid() {
   return begin(next);
 }
 
-// A fragment's secrets are stored on the first welcome only, unverified.
+// A fragment's secrets are merged into storage on the first welcome only, unverified.
 function remember({ participantToken, board }, first) {
   if (participantToken) {
     state.token = participantToken;
@@ -140,7 +151,7 @@ function remember({ participantToken, board }, first) {
   }
   state.expiresAt = board.expiresAt;
   const carried = first ? state.attempt?.secret?.facil : null;
-  if (carried) saveFacil(boardId, normalise(carried));
+  if (carried) updateFacil((stored) => mergeFragment(stored, carried));
   onBoard(board);
   const createdAt = loadBoardInfo(boardId)?.createdAt ?? Date.now();
   saveBoardInfo(boardId, { name: board.name, expiresAt: board.expiresAt, createdAt });
@@ -250,12 +261,12 @@ function copyInvite(copied = 'Team link copied', failed) {
   copyText(teamLink(boardId, state.facil.teamSecret), copied, failed);
 }
 
-function copyFacilitator() {
+function copyFacilitator(failed) {
   const proven = usable(state.facil);
   if (!proven.facilitator) return;
   const { facilitatorSecret, teamSecret } = state.facil;
   const link = facilitatorLink(boardId, facilitatorSecret, proven.team ? teamSecret : null);
-  copyText(link, 'Facilitator link copied. Keep it private.');
+  copyText(link, 'Facilitator link copied. Keep it private.', failed);
 }
 
 function wirePanels() {
@@ -266,6 +277,8 @@ function wirePanels() {
     links: () => usable(state.facil),
     copyInvite,
     copyFacilitator,
+    teamGen,
+    onStaleShare,
   });
 }
 

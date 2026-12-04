@@ -1,9 +1,11 @@
 // The facilitator's banner controls: Tidy / Undo tidy, Invite or Share new link, and the ⋯
-// menu (Lock board, Copy facilitator link, Regenerate facilitator link), plus Remove on Team
-// rows. Invite shows whenever this browser holds a proven team link; Share new link only
-// on a locked board without one. The server is the authority on the role; these are hidden from everyone else.
-// Link secrets belong to the shell: `links()` says which links are proven current, and
-// copyInvite / copyFacilitator copy them.
+// menu (Lock board or Issue new team link, Copy facilitator link, Regenerate facilitator
+// link), plus Remove on Team rows. Invite shows whenever this browser holds a proven team
+// link; Share new link only on a locked board without one. The server is the authority on
+// the role; these are hidden from everyone else.
+// Link secrets belong to the shell: `links()` says which links are proven current,
+// copyInvite / copyFacilitator copy them, teamGen() is the generation a share must name and
+// onStaleShare(linkGen) records the generations a `stale` refusal reports.
 import { canMutate, isFacilitator } from '../board-state.js';
 import { showToast } from '../ui.js';
 import { confirmDialog } from './confirm.js';
@@ -21,10 +23,21 @@ const REFUSALS = {
 // A copy outside a click may be refused (Safari, iPad); Invite is shown by then, so it
 // copies the same link inside its own click.
 const SHARED = ['New team link copied', 'New team link ready. Press Invite to copy it.'];
+const REGENERATED_UNCOPIED = 'New facilitator link ready. Use Copy facilitator link in the ⋯ menu.';
+const STALE_SHARE = 'Another facilitator just issued a new team link.';
+const STALE_NEXT = {
+  invite: 'Press Invite to copy it.',
+  share: 'Ask them for it, or press Share new link to issue another.',
+};
 const LOCK = {
   title: 'Lock the board?',
   body: 'The current team link stops working. People already on the board stay. Share new link invites anyone still to join.',
   confirmLabel: 'Lock board',
+};
+const ISSUE = {
+  title: 'Issue a new team link?',
+  body: 'The current team link stops working.',
+  confirmLabel: 'Issue new link',
 };
 const REGENERATE = {
   title: 'Regenerate the facilitator link?',
@@ -42,6 +55,7 @@ const dom = () => ({
   more: $('more-button'),
   menu: $('more-menu'),
   lock: $('lock-button'),
+  issue: $('issue-link-button'),
   copyFacilitator: $('copy-facilitator-button'),
   regenerate: $('regenerate-button'),
 });
@@ -56,20 +70,21 @@ class FacilitatorPanel {
   }
 
   wire() {
-    const { tidy, invite, share, more, lock, copyFacilitator, regenerate } = this.dom;
+    const { tidy, invite, share, more, lock, issue, copyFacilitator, regenerate } = this.dom;
     tidy.addEventListener('click', () => {
       this.request(this.state.board.tidyUndo ? 'untidy' : 'tidy');
     });
     invite.addEventListener('click', () => this.copyInvite());
-    share.addEventListener('click', () => this.request('share'));
+    share.addEventListener('click', () => this.share());
     more.addEventListener('click', () => this.toggleMenu());
-    lock.addEventListener('click', () => this.confirmed(LOCK, 'lock'));
+    lock.addEventListener('click', () => this.confirmed(LOCK, () => this.request('lock')));
+    issue.addEventListener('click', () => this.confirmed(ISSUE, () => this.share()));
     copyFacilitator.addEventListener('click', () => {
       this.closeMenu();
       this.copyFacilitator();
     });
     regenerate.addEventListener('click', () =>
-      this.confirmed(REGENERATE, 'regenerate_facilitator'),
+      this.confirmed(REGENERATE, () => this.request('regenerate_facilitator')),
     );
     document.addEventListener('pointerdown', (event) => {
       if (!this.dom.more.parentElement.contains(event.target)) this.closeMenu();
@@ -85,16 +100,24 @@ class FacilitatorPanel {
     this.pending.set(this.send({ type, ...extra }), type);
   }
 
-  async confirmed(question, type) {
+  // Names the team generation at send time, so a confirm left open cannot send an old one.
+  share() {
+    this.request('share', { teamGen: this.teamGen() });
+  }
+
+  async confirmed(question, act) {
     this.closeMenu();
-    if (await confirmDialog(question)) this.request(type);
+    if (await confirmDialog(question)) act();
   }
 
   // Remove on a Team row; the name reaches the dialog through textContent.
   async removePerson(person) {
+    const open = this.state?.board?.locked
+      ? ''
+      : ' Anyone with the team link can still join. Lock the board to stop that.';
     const question = {
       title: `Remove ${person.name}?`,
-      body: `${person.name} is disconnected and can't rejoin. Their notes stay on the board.`,
+      body: `${person.name} is disconnected and their link stops working. Their notes stay.${open}`,
       confirmLabel: 'Remove',
     };
     if (await confirmDialog(question)) {
@@ -125,16 +148,33 @@ class FacilitatorPanel {
     const type = msg.ref === undefined ? undefined : this.pending.get(msg.ref);
     if (type === undefined) return;
     this.pending.delete(msg.ref);
-    if (msg.type === 'refused') showToast((REFUSALS[msg.code] ?? REFUSALS.forbidden)(msg));
-    else if (msg.type === 'secrets' && type === 'share') this.copyInvite(...SHARED);
-    else if (msg.type === 'secrets' && type === 'regenerate_facilitator') this.copyFacilitator();
+    if (msg.type === 'refused') this.refused(msg);
+    else if (msg.type === 'secrets') this.issued(type);
+  }
+
+  refused(msg) {
+    if (msg.code === 'stale') this.staleShare(msg.linkGen);
+    else showToast((REFUSALS[msg.code] ?? REFUSALS.forbidden)(msg));
+  }
+
+  issued(type) {
+    if (type === 'share') this.copyInvite(...SHARED);
+    if (type === 'regenerate_facilitator') this.copyFacilitator(REGENERATED_UNCOPIED);
+  }
+
+  // Share stays shown when no proven team link is held, and its next request names the
+  // generation just learned.
+  staleShare(linkGen) {
+    this.onStaleShare(linkGen);
+    const next = this.links().team ? STALE_NEXT.invite : STALE_NEXT.share;
+    showToast(`${STALE_SHARE} ${next}`);
   }
 
   refresh() {
     const { state } = this;
     if (!state?.board) return;
     const shown = isFacilitator(state);
-    const { root, tidy, invite, share, lock, copyFacilitator } = this.dom;
+    const { root, tidy, invite, share, lock, issue, copyFacilitator } = this.dom;
     root.hidden = !shown;
     if (!shown) this.closeMenu();
     const { locked, tidyUndo } = state.board;
@@ -143,6 +183,7 @@ class FacilitatorPanel {
     invite.hidden = !usable.team;
     share.hidden = !locked || usable.team;
     lock.hidden = locked;
+    issue.hidden = !locked;
     copyFacilitator.hidden = !usable.facilitator;
     const offline = !canMutate(state);
     Object.values(this.dom).forEach((node) => {
@@ -151,7 +192,7 @@ class FacilitatorPanel {
   }
 }
 
-// options: { send, onBoardState, links, copyInvite, copyFacilitator }
+// options: { send, onBoardState, links, copyInvite, copyFacilitator, teamGen, onStaleShare }
 export function wireFacilitator(options) {
   const panel = new FacilitatorPanel(options);
   options.onBoardState((state, msg) => panel.update(state, msg));
