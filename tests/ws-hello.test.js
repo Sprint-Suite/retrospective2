@@ -28,12 +28,11 @@ test('team-secret join welcomes with a new token and a team of two', async () =>
   const { reply } = await teamJoin(board);
   assert.equal(reply.type, 'welcome');
   assert.match(reply.participantToken, /^[A-Za-z0-9_-]{43}$/);
-  assert.deepEqual(reply.board, {
-    id: board.id,
-    name: 'Sprint 1',
-    expiresAt: env.clock.t + 14 * DAY,
-    locked: false,
-  });
+  const { id, name, expiresAt, locked } = reply.board;
+  assert.deepEqual(
+    { id, name, expiresAt, locked },
+    { id: board.id, name: 'Sprint 1', expiresAt: env.clock.t + 14 * DAY, locked: false },
+  );
   assert.equal(reply.team.length, 2);
   const me = reply.team.find((p) => p.id === reply.participantId);
   assert.deepEqual(Object.keys(me).sort(), ['colour', 'id', 'isFacilitator', 'name', 'online']);

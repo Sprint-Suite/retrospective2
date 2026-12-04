@@ -149,3 +149,25 @@ test('a version-1 file keeps its boards and migrates to the current schema', () 
   assert.deepEqual(board, { next_note_no: 1, next_action_no: 1 });
   db.close();
 });
+
+test('migration 4 upgrades a version-3 file and a fresh one to the same columns', () => {
+  const file = path.join(tempDir('v3-'), 'whiteboard.db');
+  const old = new Database(file);
+  old.pragma('journal_mode = WAL');
+  MIGRATIONS.slice(0, 3).forEach((sql) => old.exec(sql));
+  old.pragma('user_version = 3');
+  old.prepare(INSERT_BOARD).run();
+  old.close();
+  const upgraded = openDb(file);
+  const fresh = openDb(':memory:');
+  const columns = (db, table) => db.pragma(`table_info(${table})`).map((c) => c.name);
+  for (const table of ['boards', 'items', 'links']) {
+    assert.deepEqual(columns(upgraded, table), columns(fresh, table));
+  }
+  const row = upgraded.prepare("SELECT * FROM boards WHERE id = 'b'").get();
+  assert.equal(row.team_gen, 1);
+  assert.equal(row.timer_duration_ms, 300000);
+  assert.equal(row.tidy_undo, null);
+  upgraded.close();
+  fresh.close();
+});

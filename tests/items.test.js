@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { openDb } = require('../lib/db');
 const boards = require('../lib/boards');
 const items = require('../lib/items');
+const links = require('../lib/links');
 const { GEOMETRY, columnOf } = require('../lib/geometry');
 
 const NOW = 1_800_000_000_000;
@@ -107,17 +108,18 @@ test('purgeOldestDeleted removes the oldest by deleted_at beyond keep', () => {
   assert.deepEqual(items.purgeOldestDeleted(db, boardId, 500), []);
 });
 
-test('toClient exposes only the wire fields', () => {
+test('wireItem exposes only the wire fields, with an empty owner and no links', () => {
   const { db, boardId, authorId, make } = setup();
   const item = make();
   items.softDelete(db, item, NOW + 1);
-  const wire = items.toClient(items.getItem(db, boardId, item.id));
+  const wire = items.wireItem(db, items.getItem(db, boardId, item.id));
   assert.deepEqual(wire, {
     id: item.id,
     kind: 'note',
     number: 1,
     authorId,
     text: '',
+    owner: '',
     x: 10,
     y: 20,
     w: 180,
@@ -125,7 +127,21 @@ test('toClient exposes only the wire fields', () => {
     version: 2,
     deleted: true,
     deletedAt: NOW + 1,
+    links: [],
   });
+});
+
+test('wireItems carries an action its links and its owner', () => {
+  const { db, boardId, make } = setup();
+  const action = make('action');
+  const note = make('note');
+  links.addLink(db, action, note, NOW);
+  db.prepare('UPDATE items SET owner = ? WHERE id = ?').run('Sam', action.id);
+  const rows = [note, action].map((i) => items.getItem(db, boardId, i.id));
+  const [wireNote, wireAction] = items.wireItems(db, boardId, rows);
+  assert.deepEqual(wireNote.links, []);
+  assert.equal(wireAction.owner, 'Sam');
+  assert.deepEqual(wireAction.links, [{ noteId: note.id, number: 1 }]);
 });
 
 test('listDeletedItems orders newest deletion first, then id', () => {

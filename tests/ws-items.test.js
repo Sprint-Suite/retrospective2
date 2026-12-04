@@ -2,7 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { listActivity } = require('../lib/activity');
-const { getItem, toClient } = require('../lib/items');
+const { getItem, wireItem } = require('../lib/items');
+const { addLink } = require('../lib/links');
 const {
   startServer,
   makeBoard,
@@ -67,10 +68,12 @@ test('create broadcasts the item, then its edit lease, then the created row', as
     number: 1,
     authorId: a.id,
     text: '',
+    owner: '',
     ...GEO,
     version: 1,
     deleted: false,
     deletedAt: null,
+    links: [],
   });
   assert.deepEqual(editing, { type: 'editing', itemId: event.item.id, by: a.id });
   assert.deepEqual([entry.kind, entry.ref, entry.detail], ['created', '#1', null]);
@@ -110,7 +113,7 @@ test('only the author or a facilitator may delete; delete ends the leases on it'
     {
       type: 'item_deleted',
       itemId: item.id,
-      item: { ...toClient(getItem(env.db, board.id, item.id)), deleted: true },
+      item: { ...wireItem(env.db, getItem(env.db, board.id, item.id)), deleted: true },
       rev: revisionOf(board),
     },
     { type: 'released', itemId: item.id, by: a.id },
@@ -207,6 +210,19 @@ test('a delete with nothing to purge carries the item and no purged list', async
   const event = await nextOfType(b, 'item_deleted');
   assert.equal(event.item.id, item.id);
   assert.equal('purged' in event, false);
+});
+
+test('item_moved of a linked action carries its links', async () => {
+  const { board, a, b } = await room();
+  a.send({ type: 'create', kind: 'action', ...GEO });
+  const { item } = await nextOfType(a, 'item_created');
+  await nextOfType(b, 'item_created');
+  const [note] = seedItems(env, board, 1);
+  addLink(env.db, getItem(env.db, board.id, item.id), note, env.clock.t);
+  await heldBy(a, [b], item.id);
+  a.send({ type: 'release', itemId: item.id, ...GEO, x: 20 });
+  const moved = await nextOfType(b, 'item_moved');
+  assert.deepEqual(moved.item.links, [{ noteId: note.id, number: note.number }]);
 });
 
 test('release logs moved across columns, resized on size change, nothing in-column', async () => {
