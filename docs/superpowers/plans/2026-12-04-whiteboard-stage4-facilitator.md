@@ -144,7 +144,7 @@ CREATE TABLE links (
 
 ### Task 7: Client state, timer and facilitator controls
 
-**Files:** Modify `public/js/board-state.js`, `public/js/canvas/board-canvas.js`, `public/js/board-shell.js`, `public/js/board-view.js`, `public/js/model/editor.js`, `public/js/canvas/editor-overlay.js`, `public/board.html`, `public/css/board.css`; Create `public/js/model/timer.js`, `public/js/panels/timer.js`, `public/js/panels/facilitator.js`, `public/js/panels/confirm.js`; Test `tests/board-state.test.js`, new `tests/timer-view.test.js`, `tests/editor.test.js`, new `tests/e2e/board-facilitator.spec.js`.
+**Files:** Modify `public/js/board-state.js`, `public/js/canvas/board-canvas.js`, `public/js/board-shell.js`, `public/js/board-view.js`, `public/js/model/editor.js`, `public/js/canvas/editor-overlay.js`, `public/board.html`, `public/css/board.css`; Modify `public/js/session.js`; Create `public/js/model/links.js`, `public/js/model/timer.js`, `public/js/panels/timer.js`, `public/js/panels/facilitator.js`, `public/js/panels/confirm.js`; Test `tests/board-state.test.js`, new `tests/timer-view.test.js`, `tests/editor.test.js`, new `tests/e2e/board-facilitator.spec.js`.
 
 **Interfaces:**
 - `board-state.js`: `initialState` keeps `board` (with `clockOffset = serverNow − Date.now()` at receipt); handlers `board`, `items_moved` (puts each item), `item_updated` (as `putItem`); `isFacilitator(state) -> boolean`.
