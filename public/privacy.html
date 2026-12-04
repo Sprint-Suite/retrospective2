@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy | Sprintretro</title>
+    <link rel="stylesheet" href="/css/instrument-core.css" />
+    <link rel="stylesheet" href="/css/board.css" />
+  </head>
+
+  <body class="ins landing" data-app="retro">
+    <header class="lp-header">
+      <div class="lp-wrap lp-header__inner">
+        <a class="lp-brand" href="/"
+          ><span class="lp-brand__mark" aria-hidden="true">◆</span> Sprintretro</a
+        >
+      </div>
+    </header>
+
+    <!-- The single copy of the privacy text. privacy-modal.js reads every h2, p and ul
+         directly in <main> (not the h1) into the popup, so keep the content to those elements. -->
+    <main class="privacy-page">
+      <h1>Privacy</h1>
+      <p>
+        Sprintretro stores a board only while your team needs it. The board name, the names people
+        join with, the notes, the actions and the activity log are kept on the server's disk to run
+        the board. They are deleted 14 days after the board is created (24 hours if nothing was ever
+        added), or at once when a facilitator uses Delete board. Your browser keeps a private token
+        for each board so you can return to it.
+      </p>
+      <p class="legal-meta">Last updated 4 December 2026.</p>
+
+      <h2>Who runs Sprintretro</h2>
+      <p>
+        Sprintretro is run by David Jackson, who is responsible for your data under UK data
+        protection law. For any privacy question or request, email
+        <a href="mailto:david@sprintsuite.uk">david@sprintsuite.uk</a>.
+      </p>
+
+      <h2>What we process and why</h2>
+      <ul>
+        <li>
+          <strong>Board data.</strong> The board name, the names people join with, the notes, the
+          actions and the activity log, so the retro works. Stored on the server's disk only to run
+          the board. Deleted 14 days after creation (24 hours if nothing was ever added) or at once
+          by Delete board. Expired boards are removed from the app within 15 minutes while the
+          server runs, or when it next starts. Board data is never copied into backups.
+        </li>
+        <li>
+          <strong>Your IP address.</strong> Used in memory to limit how many boards one address can
+          create in an hour, and passed to Cloudflare Turnstile with the human check.
+        </li>
+        <li>
+          <strong>Web server logs.</strong> Each request to the site records your IP address, the
+          date and time, the page address (without anything after a "?"), the result code and your
+          browser type. They are used to keep the service secure and fix faults, and are deleted
+          after about two weeks.
+        </li>
+        <li>
+          <strong>Daily totals.</strong> We count how many boards, notes and exports there are each
+          day. The totals say nothing about who made them.
+        </li>
+      </ul>
+      <p>
+        The legal basis for all of this is legitimate interests: running the service you asked for
+        and keeping it secure. There is no sign-up, no analytics, no advertising and no tracking,
+        and your data is never sold.
+      </p>
+
+      <h2>Cookies and browser storage</h2>
+      <p>
+        Sprintretro sets no cookies of its own. It stores these items in your browser, all strictly
+        necessary for the service, so it asks for no consent:
+      </p>
+      <ul>
+        <li>
+          <strong>Participant token</strong> (local storage). One per board you join. It lets you
+          return as the same person. It stops working when the board expires, and is cleared then.
+        </li>
+        <li>
+          <strong>Board links</strong> (local storage, facilitators only). The team link and
+          facilitator link of boards you created, so you can find them again. Kept until the board
+          expires.
+        </li>
+        <li>
+          <strong>Cloudflare Turnstile</strong> (the "Start a board" form). Checks you're human to
+          block bots, and may set its own security cookies and read signals from your browser.
+        </li>
+      </ul>
+      <p>
+        Cloudflare decides how it uses the Turnstile data, as explained in the
+        <a href="https://www.cloudflare.com/turnstile-privacy-policy/"
+          >Turnstile privacy addendum</a
+        >
+        and the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a>.
+      </p>
+
+      <h2>Who else handles it</h2>
+      <p>
+        The site runs on a server rented from IONOS, which hosts it on our behalf. Cloudflare runs
+        the Turnstile check. Nobody else receives your data.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        You can ask to see, correct or delete data about you, or object to how it is used. A
+        facilitator can delete a whole board at any time with Delete board, and boards delete
+        themselves after 14 days. Email the address above. If you are unhappy with the answer, you
+        can complain to the Information Commissioner's Office at
+        <a href="https://ico.org.uk/make-a-complaint/">ico.org.uk</a>.
+      </p>
+    </main>
+
+    <footer class="lp-wrap">
+      <div class="lp-footer">
+        <p><a href="/">Back to Sprintretro</a></p>
+        <nav aria-label="Legal">
+          <a href="https://sprintsuite.uk/license" data-licence-modal>License Terms</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script type="module" src="/js/licence-modal.js"></script>
+  </body>
+</html>

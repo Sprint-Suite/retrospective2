@@ -62,3 +62,10 @@ test('wsOrigin maps http(s) origins to ws(s)', () => {
   assert.equal(wsOrigin('https://sprintretro.uk'), 'wss://sprintretro.uk');
   assert.equal(wsOrigin('http://localhost:3001'), 'ws://localhost:3001');
 });
+
+test('GET /privacy serves the privacy page with the contact address', async () => {
+  const res = await request(buildApp()).get('/privacy');
+  assert.equal(res.status, 200);
+  assert.match(res.headers['content-type'], /text\/html/);
+  assert.match(res.text, /david@sprintsuite\.uk/);
+});
