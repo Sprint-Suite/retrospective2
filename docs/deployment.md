@@ -217,10 +217,10 @@ The box runs the old card app. Its unit names, database path and nginx site are 
 
 **Outage window.** The old app is down from step 4 until step 8 passes. Choose a quiet time. Work in one `ssh ionos` session so shell variables survive; if the session drops, re-run the re-derive lines at the top of Rollback (they set `BK`, `OLD_UNITS`, `OLD_DB` and `SITE` from the backup directory) before continuing. Run one command at a time and read each result before the next. Do not start until the new code is merged to `main`.
 
-**1. Find every writer, the database and the nginx site.** The old units, including timers:
+**1. Find every writer, the database and the nginx site.** The old units, including timers. Loaded units and installed unit files are merged, so a disabled unit that is not loaded is found too:
 
 ```bash
-OLD_UNITS=$(systemctl list-units 'retro*' --all --plain --no-legend | awk '{print $1}' | grep -E '\.(service|timer)$'); echo "$OLD_UNITS"
+OLD_UNITS=$({ systemctl list-units 'retro*' --all --plain --no-legend; systemctl list-unit-files 'retro*' --plain --no-legend; } | awk '{print $1}' | grep -E '\.(service|timer)$' | sort -u); echo "$OLD_UNITS"
 ```
 
 Look for drop-ins and the old database path in the unit text:
@@ -327,18 +327,18 @@ Record each unit's enablement and run state. Rollback restores exactly this:
 for u in $OLD_UNITS; do echo "$u $(systemctl is-enabled "$u") $(systemctl is-active "$u")"; done | sudo tee "$BK/old-unit-state"
 ```
 
-Every unit's second word must be exactly `enabled`, `disabled` or `static`. This must print nothing:
+Every unit's second word must be exactly `enabled`, `disabled` or `static`, and its third exactly `active` or `inactive` (not `failed`, `activating`, `deactivating`, `reloading` or anything else). This must print nothing:
 
 ```bash
-sudo awk '$2 !~ /^(enabled|disabled|static)$/' "$BK/old-unit-state"
+sudo awk '$2 !~ /^(enabled|disabled|static)$/ || $3 !~ /^(active|inactive)$/' "$BK/old-unit-state"
 ```
 
 If it prints a line, stop. This unit's state isn't handled by this runbook; resolve it with David before cutover.
 
-Copy the old unit files with their owner, mode and timestamps (a unit that reports no path has nothing to copy):
+Copy the old unit files with their owner, mode and timestamps; a symlinked unit file is saved as its content (a unit that reports no path has nothing to copy):
 
 ```bash
-for u in $OLD_UNITS; do f=$(systemctl show -p FragmentPath --value "$u"); if [ -n "$f" ]; then sudo cp -a "$f" "$BK/$u"; fi; done
+for u in $OLD_UNITS; do f=$(systemctl show -p FragmentPath --value "$u"); if [ -n "$f" ]; then sudo cp -aL "$f" "$BK/$u"; fi; done
 ```
 
 Check every unit that has a unit file now has a saved copy. This must print nothing; if it names a unit, stop and copy it before going on:
@@ -626,7 +626,7 @@ for u in $OLD_UNITS; do if sudo test -e "$BK/$u"; then sudo cp -a "$BK/$u" /etc/
 ```
 
 ```bash
-for d in $(sudo find "$BK" -maxdepth 1 -name '*.d'); do sudo cp -a "$d" /etc/systemd/system/; done
+for d in $(sudo find "$BK" -maxdepth 1 -name '*.d'); do t="/etc/systemd/system/$(basename "$d")"; sudo mkdir -p "$t"; sudo cp -a "$d/." "$t/"; done
 ```
 
 ```bash
@@ -663,10 +663,10 @@ If it printed any units, enable them:
 sudo systemctl enable $ON
 ```
 
-Start only the units recorded active:
+Start only the units recorded active: services first, then timers. The services:
 
 ```bash
-START=$(sudo awk '$3 == "active" {print $1}' "$BK/old-unit-state"); echo "$START"
+START=$(sudo awk '$3 == "active" && $1 ~ /\.service$/ {print $1}' "$BK/old-unit-state"); echo "$START"
 ```
 
 If it printed any units, start them:
@@ -675,11 +675,31 @@ If it printed any units, start them:
 sudo systemctl start $START
 ```
 
-Check each unit against the record. On every line the two pairs must match:
+The timers:
+
+```bash
+TIMERS=$(sudo awk '$3 == "active" && $1 ~ /\.timer$/ {print $1}' "$BK/old-unit-state"); echo "$TIMERS"
+```
+
+If it printed any units, start them:
+
+```bash
+sudo systemctl start $TIMERS
+```
+
+Check each unit against the record. On every line the two pairs should match:
 
 ```bash
 sudo cat "$BK/old-unit-state" | while read -r u e a; do echo "$u recorded: $e $a now: $(systemctl is-enabled "$u") $(systemctl is-active "$u")"; done
 ```
+
+One mismatch is allowed: a unit recorded `inactive` that is now `active`, when it is listed in `Triggers=` of a timer just started above. List what each restored timer triggers:
+
+```bash
+for t in $TIMERS; do systemctl show -p Triggers "$t"; done
+```
+
+That listing shows the service is associated with a restored timer; it does not prove the timer is what started it. Any other mismatch: Stop: rollback state differs from the record; resolve it with David.
 
 Boards created in the new app stay in `/var/lib/retrospective/whiteboard.db` and are not carried back.
 
