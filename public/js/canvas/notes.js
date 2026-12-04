@@ -13,6 +13,7 @@ const REF_SIZE = 11;
 const POP = { scale: 0.6, seconds: 0.2 };
 const LIFT = { scale: 1.05, rotation: 2.5, seconds: 0.15 };
 const SETTLE_SECONDS = 0.25;
+const FLIGHT_SECONDS = 0.35;
 const REMOTE_TAU_MS = 60;
 const FIELDS = ['x', 'y', 'w', 'h'];
 
@@ -21,6 +22,7 @@ const sameGeometry = (a, b) => FIELDS.every((key) => a[key] === b[key]);
 const lerp = (from, to, k) =>
   Object.fromEntries(FIELDS.map((key) => [key, from[key] + (to[key] - from[key]) * k]));
 const backOut = (k) => Konva.Easings.BackEaseOut(k, 0, 1, 1);
+const easeOutCubic = (k) => 1 - (1 - k) ** 3;
 
 const quiet = { listening: false };
 
@@ -102,6 +104,7 @@ export class NoteLayer {
     this.pinned = new Set();
     this.settling = new Map();
     this.hidden = null;
+    this.onSettled = () => undefined;
     this.motion = new Konva.Animation((frame) => this.step(frame), [layers.notes, layers.lift]);
   }
 
@@ -123,19 +126,44 @@ export class NoteLayer {
     body.getLayer().batchDraw();
   }
 
-  sync(state, ids, { animate = false } = {}) {
+  // `fly` lists items (in order) whose new geometry is reached by flyAll, not a settle.
+  sync(state, ids, { animate = false, fly = [] } = {}) {
     this.state = state;
+    const flown = new Set(fly.map((item) => item.id));
     ids.removed.forEach((id) => this.remove(id, { animate }));
     ids.added.forEach((id) => this.add(id, { animate }));
-    ids.changed.forEach((id) => this.update(id));
+    ids.changed.forEach((id) => this.update(id, { move: !flown.has(id) }));
+    this.flyAll(fly);
     this.layer.batchDraw();
   }
 
-  update(id) {
+  update(id, { move = true } = {}) {
     const group = this.nodes.get(id);
     if (!group) return;
     paint(group, this.state, this.state.items[id], this.person);
-    this.reposition(id);
+    if (move) this.reposition(id);
+  }
+
+  // Flies notes to their targets in list order, each starting staggerMs after the last.
+  flyAll(targets, { staggerMs = 25 } = {}) {
+    const gap = smoothing(staggerMs);
+    const ms = duration(FLIGHT_SECONDS) * 1000;
+    const now = performance.now();
+    let turn = 0;
+    for (const target of targets) {
+      const from = this.shown.get(target.id);
+      if (!from || this.pinned.has(target.id)) continue;
+      const start = now + turn * gap;
+      this.settling.set(target.id, {
+        from,
+        target: geometryOf(target),
+        start,
+        ms,
+        ease: easeOutCubic,
+      });
+      turn += 1;
+    }
+    if (turn > 0) this.run();
   }
 
   // Paints the note at a geometry now; the caller owns its motion.
@@ -222,8 +250,8 @@ export class NoteLayer {
       busy = true;
     }
     for (const [id, run] of this.settling) {
-      const k = Math.min(1, (now - run.start) / run.ms);
-      this.show(id, k < 1 ? lerp(run.from, run.target, backOut(k)) : run.target);
+      const k = Math.min(1, Math.max(0, (now - run.start) / run.ms));
+      this.show(id, k < 1 ? lerp(run.from, run.target, (run.ease ?? backOut)(k)) : run.target);
       if (k < 1) busy = true;
       else this.ground(id);
     }
@@ -234,6 +262,7 @@ export class NoteLayer {
     this.settling.delete(id);
     const group = this.nodes.get(id);
     if (group && group.getLayer() !== this.layer) group.moveTo(this.layer);
+    this.onSettled(id);
   }
 
   add(id, { animate = false } = {}) {

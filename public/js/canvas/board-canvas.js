@@ -168,8 +168,8 @@ function makeMenu(container, stage, notes) {
   return made;
 }
 
-function render(prev, animate) {
-  board.notes.sync(session.state, changedIds(prev, session.state), { animate });
+function render(prev, animate, fly = []) {
+  board.notes.sync(session.state, changedIds(prev, session.state), { animate, fly });
   resizeBoard();
   overlay.onView(board.stage.getView());
   menu?.refresh();
@@ -201,6 +201,7 @@ function makeOverlay(container, stage, notes) {
     changed: () => tool?.refresh(),
   });
   stage.onViewChange((view) => editor.onView(view));
+  notes.onSettled = (id) => editor.editor?.itemId === id && editor.onView(stage.getView());
   stage.stage.on('dblclick dbltap', (event) => {
     const item = session.state.items[event.target.findAncestor?.('.note', true)?.id()];
     const allowed = item && canMutate(session.state) && canChangeText(session.state, item);
@@ -288,7 +289,11 @@ export function boardMessage(msg) {
   session.state = applyEvent(prev, msg);
   notify(msg);
   if (!board) return;
-  render(prev, ANIMATED.has(msg.type) || isOwnCreate(msg));
+  render(
+    prev,
+    ANIMATED.has(msg.type) || isOwnCreate(msg),
+    msg.type === 'items_moved' ? msg.items : [],
+  );
   interaction.onEvent(msg);
   overlay.onEvent(msg, session.state);
   onOwnCreate(msg);

@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { createBoard, joinWithName, teamMember } = require('./helpers/boards');
+const { joinByLink } = require('./helpers/wsClient');
 
 const contexts = [];
 test.afterEach(async () => {
@@ -277,4 +278,96 @@ test('never a dead link: a facilitator away while another is removed returns wit
   await back.getByRole('button', { name: 'More facilitator actions' }).click();
   await expect(back.getByRole('menuitem', { name: 'Regenerate facilitator link' })).toBeVisible();
   await expect(back.getByRole('menuitem', { name: 'Copy facilitator link' })).toBeHidden();
+});
+
+const SLOT_ONE = { x: 13, y: 72, w: 180, h: 130 };
+const SLOT_TWO = { x: 207, y: 72, w: 180, h: 130 };
+const probe = (page, name, ...args) =>
+  page.evaluate(([fn, rest]) => window.retroBoard[fn](...rest), [name, args]);
+
+// Two untidy notes in Keep Doing; Cat creates them, so they are #1 and #2.
+async function untidyBoard(page, baseURL, boardName) {
+  const links = await facilitatorBoard(page, baseURL, boardName);
+  await page.waitForFunction(() => window.retroBoard !== undefined);
+  const cat = await joinByLink(links.teamLink, 'Cat');
+  for (const spot of [
+    { x: 30, y: 300 },
+    { x: 230, y: 300 },
+  ]) {
+    const item = await cat.create({ ...spot, w: 180, h: 130 });
+    await cat.endEdit(item.id);
+  }
+  await page.waitForFunction(() => window.retroBoard.rect('#2'));
+  return cat;
+}
+
+test('Tidy flies each note to its slot, and the open editor follows its note', async ({
+  page,
+  baseURL,
+}) => {
+  const cat = await untidyBoard(page, baseURL, 'Tidy flight');
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await probe(page, 'rect', '#2'));
+      const stable = now === last;
+      last = now;
+      return stable;
+    })
+    .toBe(true);
+  const box = await probe(page, 'rect', '#2');
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('.cv-editor textarea')).toBeFocused();
+
+  // A DOM click leaves focus in the editor; a pointer click would blur and close it.
+  await page.evaluate(() => document.getElementById('tidy-button').click());
+
+  await expect.poll(() => probe(page, 'geometry', '#1')).toEqual(SLOT_ONE);
+  await expect.poll(() => probe(page, 'geometry', '#2')).toEqual(SLOT_TWO);
+  await expect
+    .poll(async () => {
+      const delta = await probe(page, 'overlayDelta');
+      return delta !== null && Object.values(delta).every((d) => d < 1);
+    })
+    .toBe(true);
+  cat.close();
+});
+
+test('Tidy staggers the flight: the second note starts after the first', async ({
+  page,
+  baseURL,
+}) => {
+  const cat = await untidyBoard(page, baseURL, 'Tidy stagger');
+  await page.evaluate(() => {
+    window.firstMoves = { one: null, two: null };
+    const start = {};
+    const tick = () => {
+      for (const [key, ref] of [
+        ['one', '#1'],
+        ['two', '#2'],
+      ]) {
+        const g = window.retroBoard.geometry(ref);
+        start[key] ??= g;
+        if (window.firstMoves[key] === null && g.x !== start[key].x) {
+          window.firstMoves[key] = performance.now();
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await page.getByRole('button', { name: 'Tidy' }).click();
+  await expect.poll(() => probe(page, 'geometry', '#2')).toEqual(SLOT_TWO);
+  const moves = await page.evaluate(() => window.firstMoves);
+  expect(moves.two - moves.one).toBeGreaterThanOrEqual(15);
+  cat.close();
+});
+
+test('under reduced motion Tidy puts notes on their slots at once', async ({ page, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const cat = await untidyBoard(page, baseURL, 'Tidy reduced');
+  await page.getByRole('button', { name: 'Tidy' }).click();
+  await expect.poll(() => probe(page, 'geometry', '#2'), { timeout: 400 }).toEqual(SLOT_TWO);
+  expect(await probe(page, 'geometry', '#1')).toEqual(SLOT_ONE);
+  cat.close();
 });
