@@ -1,6 +1,8 @@
 // Note nodes: one Konva group per live item, created, updated and removed incrementally,
 // plus their motion: lift, settle, and the smoothed path of another participant's drag.
 import { Konva } from './konva.js';
+import { layoutFooter, paintFooter } from './action-card.js';
+import { canChangeText, canMutate } from '../board-state.js';
 import { approach } from '../model/interp.js';
 import { duration, smoothing } from '../model/motion.js';
 import { fontFor, labelFor, refOf, shade, textBox } from '../model/style.js';
@@ -13,6 +15,7 @@ const REF_SIZE = 11;
 const POP = { scale: 0.6, seconds: 0.2 };
 const LIFT = { scale: 1.05, rotation: 2.5, seconds: 0.15 };
 const SETTLE_SECONDS = 0.25;
+const FLIGHT_SECONDS = 0.35;
 const REMOTE_TAU_MS = 60;
 const FIELDS = ['x', 'y', 'w', 'h'];
 
@@ -21,6 +24,7 @@ const sameGeometry = (a, b) => FIELDS.every((key) => a[key] === b[key]);
 const lerp = (from, to, k) =>
   Object.fromEntries(FIELDS.map((key) => [key, from[key] + (to[key] - from[key]) * k]));
 const backOut = (k) => Konva.Easings.BackEaseOut(k, 0, 1, 1);
+const easeOutCubic = (k) => 1 - (1 - k) ** 3;
 
 const quiet = { listening: false };
 
@@ -62,16 +66,29 @@ function place(group, { x, y, w, h }) {
   group.findOne('.card').size({ width: w, height: h });
   group.findOne('.ref').y(h - 16);
   const box = textBox({ x: 0, y: 0, w, h });
-  group.findOne('.body').setAttrs({ ...box, fontSize: fontFor({ w, h }) });
+  const footer = layoutFooter(group, { w, h });
+  const height = footer ? h - box.y - footer : box.height;
+  group.findOne('.body').setAttrs({ ...box, height, fontSize: fontFor({ w, h }) });
 }
 
-function paint(group, state, item, people) {
-  const colour = people(item.authorId)?.colour ?? FALLBACK;
+// The hold ring in the holder's colour, or the drop-target ring in the card's own.
+function ringOf(state, item, { people, target }) {
   const holder = state.holds[item.id];
-  const ringed = holder !== undefined && holder !== state.me;
-  const ring = ringed ? shade(people(holder)?.colour ?? FALLBACK, SHADE) : null;
-  group.findOne('.card').setAttrs({ fill: colour, stroke: ring, strokeWidth: ringed ? 3 : 0 });
-  group.draggable(!ringed);
+  if (holder !== undefined && holder !== state.me) return people(holder)?.colour ?? FALLBACK;
+  return target === item.id ? (people(item.authorId)?.colour ?? FALLBACK) : null;
+}
+
+function paint(group, state, item, options) {
+  const colour = options.people(item.authorId)?.colour ?? FALLBACK;
+  const ring = ringOf(state, item, options);
+  const held = state.holds[item.id] !== undefined && state.holds[item.id] !== state.me;
+  group.findOne('.card').setAttrs({
+    fill: colour,
+    stroke: ring && shade(ring, SHADE),
+    strokeWidth: ring ? 3 : 0,
+  });
+  group.draggable(!held);
+  paintFooter(group, state, item, canMutate(state) && canChangeText(state, item));
   group.findOne('.ref').setAttrs({ text: refOf(item), fill: shade(colour, SHADE) });
   const label = labelFor(state, item);
   group.findOne('.body').setAttrs({
@@ -102,6 +119,8 @@ export class NoteLayer {
     this.pinned = new Set();
     this.settling = new Map();
     this.hidden = null;
+    this.target = null;
+    this.onSettled = () => undefined;
     this.motion = new Konva.Animation((frame) => this.step(frame), [layers.notes, layers.lift]);
   }
 
@@ -123,19 +142,54 @@ export class NoteLayer {
     body.getLayer().batchDraw();
   }
 
-  sync(state, ids, { animate = false } = {}) {
+  // `fly` lists items (in order) whose new geometry is reached by flyAll, not a settle.
+  sync(state, ids, { animate = false, fly = [] } = {}) {
     this.state = state;
+    const flown = new Set(fly.map((item) => item.id));
     ids.removed.forEach((id) => this.remove(id, { animate }));
     ids.added.forEach((id) => this.add(id, { animate }));
-    ids.changed.forEach((id) => this.update(id));
+    ids.changed.forEach((id) => this.update(id, { move: !flown.has(id) }));
+    this.flyAll(fly);
     this.layer.batchDraw();
   }
 
-  update(id) {
+  // Rings the action a dragged note would link to; null clears it.
+  ringTarget(id) {
+    const before = this.target;
+    if (before === id) return;
+    this.target = id;
+    [before, id].forEach((each) => each && this.update(each, { move: false }));
+    this.layer.batchDraw();
+  }
+
+  update(id, { move = true } = {}) {
     const group = this.nodes.get(id);
     if (!group) return;
-    paint(group, this.state, this.state.items[id], this.person);
-    this.reposition(id);
+    paint(group, this.state, this.state.items[id], { people: this.person, target: this.target });
+    if (this.shown.has(id)) place(group, this.shown.get(id));
+    if (move) this.reposition(id);
+  }
+
+  // Flies notes to their targets in list order, each starting staggerMs after the last.
+  flyAll(targets, { staggerMs = 25 } = {}) {
+    const gap = smoothing(staggerMs);
+    const ms = duration(FLIGHT_SECONDS) * 1000;
+    const now = performance.now();
+    let turn = 0;
+    for (const target of targets) {
+      const from = this.shown.get(target.id);
+      if (!from || this.pinned.has(target.id)) continue;
+      const start = now + turn * gap;
+      this.settling.set(target.id, {
+        from,
+        target: geometryOf(target),
+        start,
+        ms,
+        ease: easeOutCubic,
+      });
+      turn += 1;
+    }
+    if (turn > 0) this.run();
   }
 
   // Paints the note at a geometry now; the caller owns its motion.
@@ -222,8 +276,8 @@ export class NoteLayer {
       busy = true;
     }
     for (const [id, run] of this.settling) {
-      const k = Math.min(1, (now - run.start) / run.ms);
-      this.show(id, k < 1 ? lerp(run.from, run.target, backOut(k)) : run.target);
+      const k = Math.min(1, Math.max(0, (now - run.start) / run.ms));
+      this.show(id, k < 1 ? lerp(run.from, run.target, (run.ease ?? backOut)(k)) : run.target);
       if (k < 1) busy = true;
       else this.ground(id);
     }
@@ -234,6 +288,7 @@ export class NoteLayer {
     this.settling.delete(id);
     const group = this.nodes.get(id);
     if (group && group.getLayer() !== this.layer) group.moveTo(this.layer);
+    this.onSettled(id);
   }
 
   add(id, { animate = false } = {}) {

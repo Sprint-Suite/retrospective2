@@ -48,6 +48,11 @@ const message = (type, shape) => z.object({ type: z.literal(type), ref, ...shape
 const placed = (type, shape) => message(type, { ...shape, ...geometry }).refine(onBoard);
 const onItem = (type) => message(type, { itemId: id22 });
 
+const timerMessage = message('timer', {
+  action: z.enum(['start', 'pause', 'reset', 'add_minute', 'set']),
+  durationMs: z.number().int().min(10_000).max(3_600_000).multipleOf(1000).optional(),
+}).refine((m) => (m.action === 'set') === (m.durationMs !== undefined));
+
 const sessionMessageSchema = z.discriminatedUnion('type', [
   placed('create', { kind: z.enum(['note', 'action']) }),
   placed('drag', { itemId: id22 }),
@@ -57,6 +62,18 @@ const sessionMessageSchema = z.discriminatedUnion('type', [
     version: z.number().int().min(0),
     text: z.string().max(500),
   }),
+  message('create_action', { noteId: id22 }),
+  message('link', { itemId: id22, noteId: id22 }),
+  message('unlink', { itemId: id22, noteId: id22 }),
+  message('set_owner', { itemId: id22, owner: z.string().trim().max(60) }),
+  message('tidy', {}),
+  message('untidy', {}),
+  timerMessage,
+  message('remove_participant', { participantId: id22 }),
+  message('lock', {}),
+  message('share', { teamGen: z.number().int().min(1) }),
+  message('regenerate_facilitator', {}),
+  message('check_links', { teamSecret: secret.optional(), facilitatorSecret: secret.optional() }),
   ...['hold', 'edit_start', 'edit_renew', 'edit_end', 'delete', 'restore'].map(onItem),
 ]);
 

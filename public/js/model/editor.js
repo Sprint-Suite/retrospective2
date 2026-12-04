@@ -7,6 +7,7 @@ export const HELD_MESSAGE = 'Someone else is editing this note; copy your text';
 export const DELETED_MESSAGE = 'This note was deleted; copy your text';
 export const OFFLINE_MESSAGE = 'Reconnecting… your text is kept.';
 export const BUSY_MESSAGE = 'Save or cancel your current note first';
+export const FORBIDDEN_MESSAGE = 'You can no longer edit this note; copy your text';
 
 // A save with no reply this long means the link is broken.
 const SAVE_TIMEOUT_MS = 10000;
@@ -14,7 +15,11 @@ const REFUSAL_MESSAGES = {
   stale: STALE_MESSAGE,
   being_edited: HELD_MESSAGE,
   gone: DELETED_MESSAGE,
+  forbidden: FORBIDDEN_MESSAGE,
 };
+// Refusals after which the server holds no lease and will take no save: the draft is
+// kept to copy, and Save is off.
+const FINAL_REFUSALS = new Set(['gone', 'forbidden']);
 const unchanged = (editor) => ({ editor, send: [] });
 const editStart = (itemId, ref) => ({ type: 'edit_start', itemId, ref });
 
@@ -95,8 +100,12 @@ export function discard(editor) {
   return { editor: null, send };
 }
 
+// A `forbidden` sent when the role was lost carries no ref, only the item.
 function ours(editor, msg) {
   if (msg.type === 'item_deleted') return msg.itemId === editor.itemId;
+  if (msg.type === 'refused' && msg.code === 'forbidden' && msg.ref === undefined) {
+    return msg.itemId === editor.itemId;
+  }
   return msg.ref !== undefined && (msg.ref === editor.pending?.ref || msg.ref === editor.leaseRef);
 }
 
@@ -104,7 +113,14 @@ function ours(editor, msg) {
 function refused(editor, msg) {
   const notice = REFUSAL_MESSAGES[msg.code] ?? `Refused: ${msg.code}`;
   if (editor.phase === 'saving' && msg.ref !== editor.pending.ref) return { ...editor, notice };
-  return reopened(editor, notice, editor.gone || msg.code === 'gone');
+  return reopened(editor, notice, editor.gone || FINAL_REFUSALS.has(msg.code));
+}
+
+// After a team update: an editor on a note this person may no longer change ends as if
+// refused `forbidden`.
+export function editorRoleChanged(editor, allowed) {
+  if (editor === null || allowed || editor.gone) return unchanged(editor);
+  return unchanged(reopened(editor, FORBIDDEN_MESSAGE, true));
 }
 
 export function editorEvent(editor, msg) {
@@ -156,9 +172,9 @@ export function editorKey(event) {
 
 export const canCreate = (editor) => !unsaved(editor);
 
-export const createMessage = (geometry, ref) => ({
+export const createMessage = (geometry, ref, kind = 'note') => ({
   type: 'create',
-  kind: 'note',
+  kind,
   ref,
   ...geometry,
 });

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { openDb } = require('../lib/db');
 const boards = require('../lib/boards');
 const items = require('../lib/items');
+const links = require('../lib/links');
 const { GEOMETRY, columnOf } = require('../lib/geometry');
 
 const NOW = 1_800_000_000_000;
@@ -107,17 +108,18 @@ test('purgeOldestDeleted removes the oldest by deleted_at beyond keep', () => {
   assert.deepEqual(items.purgeOldestDeleted(db, boardId, 500), []);
 });
 
-test('toClient exposes only the wire fields', () => {
+test('wireItem exposes only the wire fields, with an empty owner and no links', () => {
   const { db, boardId, authorId, make } = setup();
   const item = make();
   items.softDelete(db, item, NOW + 1);
-  const wire = items.toClient(items.getItem(db, boardId, item.id));
+  const wire = items.wireItem(db, items.getItem(db, boardId, item.id));
   assert.deepEqual(wire, {
     id: item.id,
     kind: 'note',
     number: 1,
     authorId,
     text: '',
+    owner: '',
     x: 10,
     y: 20,
     w: 180,
@@ -125,7 +127,21 @@ test('toClient exposes only the wire fields', () => {
     version: 2,
     deleted: true,
     deletedAt: NOW + 1,
+    links: [],
   });
+});
+
+test('wireItems carries an action its links and its owner', () => {
+  const { db, boardId, make } = setup();
+  const action = make('action');
+  const note = make('note');
+  links.addLink(db, action, note, NOW);
+  db.prepare('UPDATE items SET owner = ? WHERE id = ?').run('Sam', action.id);
+  const rows = [note, action].map((i) => items.getItem(db, boardId, i.id));
+  const [wireNote, wireAction] = items.wireItems(db, boardId, rows);
+  assert.deepEqual(wireNote.links, []);
+  assert.equal(wireAction.owner, 'Sam');
+  assert.deepEqual(wireAction.links, [{ noteId: note.id, number: 1 }]);
 });
 
 test('listDeletedItems orders newest deletion first, then id', () => {
@@ -142,4 +158,29 @@ test('columnOf uses the item centre', () => {
   assert.equal(columnOf({ x: 390, w: 180 }), 'stop');
   assert.equal(columnOf({ x: 0, w: 180 }), 'keep');
   assert.equal(columnOf({ x: 1420, w: 180 }), 'actions');
+});
+
+test('actionSlot takes the first free Tidy slot in the Actions column', () => {
+  const { make, db, boardId } = setup();
+  assert.deepEqual(items.actionSlot([]), { x: 1213, y: 72, w: 180, h: 130 });
+  const taken = make('action');
+  const at = (x, y) => ({ ...taken, x, y, w: 180, h: 130 });
+  assert.deepEqual(items.actionSlot([at(1213, 72)]), { x: 1407, y: 72, w: 180, h: 130 });
+  assert.deepEqual(items.actionSlot([at(1213, 72), at(1407, 72)]), {
+    x: 1213,
+    y: 218,
+    w: 180,
+    h: 130,
+  });
+  // A note anywhere overlapping the slot blocks it too.
+  assert.deepEqual(items.actionSlot([at(1100, 100)]), { x: 1407, y: 72, w: 180, h: 130 });
+  assert.equal(items.listLiveItems(db, boardId).length, 1);
+});
+
+test('actionSlot falls back below the lowest Actions item, clamped to the board', () => {
+  const full = [];
+  for (let y = 0; y < GEOMETRY.maxHeight; y += 100) full.push({ x: 1200, y, w: 540, h: 100 });
+  const slot = items.actionSlot(full);
+  assert.equal(slot.x, 1213);
+  assert.equal(slot.y, GEOMETRY.maxHeight - 130);
 });

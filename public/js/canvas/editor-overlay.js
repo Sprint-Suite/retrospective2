@@ -7,6 +7,7 @@ import {
   editorEvent,
   editorKey,
   editorOpening,
+  editorRoleChanged,
   editorTick,
   editorWelcomed,
   finish,
@@ -16,6 +17,7 @@ import {
   canCreate,
   unsaved,
 } from '../model/editor.js';
+import { canChangeText } from '../board-state.js';
 import { overlayBox } from '../model/view.js';
 
 const TICK_MS = 1000;
@@ -84,8 +86,11 @@ export class EditorOverlay {
     this.open(item, ref, { ask: false });
   }
 
-  onEvent(msg) {
+  onEvent(msg, state) {
     this.apply(editorEvent(this.editor, msg));
+    if (msg.type !== 'team' || !this.editor) return;
+    const item = state.items[this.editor.itemId];
+    this.apply(editorRoleChanged(this.editor, !item || canChangeText(state, item)));
   }
 
   onView(view) {

@@ -15,12 +15,20 @@ const COLUMN_NAMES = {
 
 const PHRASES = {
   joined: () => 'joined',
-  created: (e) => `added ${e.ref}`,
+  created: (e) => `added ${e.ref}${e.detail?.from ? ` from ${e.detail.from}` : ''}`,
   edited: (e) => `edited ${e.ref}`,
   moved: (e) => `moved ${e.ref} to ${COLUMN_NAMES[e.detail?.to] ?? e.detail?.to}`,
   resized: (e) => `resized ${e.ref}`,
   deleted: (e) => `deleted ${e.ref}`,
   restored: (e) => `restored ${e.ref}`,
+  tidied: () => 'tidied the board',
+  untidied: () => 'undid the tidy',
+  timer_started: () => 'started the timer',
+  timer_paused: () => 'paused the timer',
+  timer_reset: () => 'reset the timer',
+  removed: (e) => `removed ${e.detail?.name ?? 'a member'}`,
+  locked: () => 'locked the board',
+  link_issued: () => 'issued a new team link',
 };
 
 export function describe(entry) {

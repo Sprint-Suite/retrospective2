@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/css/instrument-core.css" />
     <link rel="stylesheet" href="/css/board.css" />
     <link rel="stylesheet" href="/css/canvas.css" />
+    <link rel="stylesheet" href="/css/facilitator.css" />
   </head>
 
   <body class="ins shell" data-app="retro">
@@ -70,11 +71,103 @@
             <h1 id="board-title"></h1>
             <p id="board-expiry" class="sh-sub"></p>
           </div>
-          <div id="facilitator-actions" class="sh-actions" hidden>
-            <button id="invite-button" class="lp-btn-outline" type="button">Invite</button>
-            <button id="copy-facilitator-button" class="lp-btn-outline" type="button">
-              Copy facilitator link
-            </button>
+          <div class="sh-actions fc-bar">
+            <div id="timer" class="fc-timer">
+              <span class="fc-clock-icon" aria-hidden="true">⏱</span>
+              <span id="timer-display" class="fc-time" role="timer" aria-label="Timer">05:00</span>
+              <button
+                id="timer-edit"
+                class="fc-time fc-time--button"
+                type="button"
+                title="Set the timer"
+                hidden
+              >
+                05:00
+              </button>
+              <form id="timer-form" class="fc-timer-form" novalidate hidden>
+                <input
+                  id="timer-input"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  maxlength="5"
+                  aria-label="Timer length, minutes and seconds"
+                  aria-describedby="timer-error"
+                />
+                <button class="lp-btn-outline" type="submit">Set</button>
+                <p id="timer-error" class="fc-error" role="alert" hidden></p>
+              </form>
+              <span id="timer-controls" class="fc-timer-controls" hidden>
+                <button
+                  id="timer-toggle"
+                  class="lp-btn-outline fc-icon"
+                  type="button"
+                  aria-label="Start timer"
+                >
+                  ▶
+                </button>
+                <button
+                  id="timer-reset"
+                  class="lp-btn-outline fc-icon"
+                  type="button"
+                  aria-label="Reset timer"
+                >
+                  ↺
+                </button>
+                <button
+                  id="timer-add"
+                  class="lp-btn-outline fc-icon"
+                  type="button"
+                  aria-label="Add one minute"
+                >
+                  +1
+                </button>
+              </span>
+              <button
+                id="timer-mute"
+                class="lp-btn-outline fc-icon"
+                type="button"
+                aria-label="Mute the timer chime"
+                aria-pressed="false"
+              >
+                🔔
+              </button>
+            </div>
+            <div id="facilitator-actions" class="sh-actions" hidden>
+              <button id="tidy-button" class="lp-btn-outline" type="button">Tidy</button>
+              <button id="invite-button" class="lp-btn-outline" type="button" hidden>Invite</button>
+              <span id="links-unsupported" class="fc-note" hidden>
+                Sharing links needs a newer browser.
+              </span>
+              <button id="share-button" class="lp-btn-outline" type="button" hidden>
+                Share new link
+              </button>
+              <div class="fc-more">
+                <button
+                  id="more-button"
+                  class="lp-btn-outline fc-icon"
+                  type="button"
+                  aria-label="More facilitator actions"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="more-menu"
+                >
+                  ⋯
+                </button>
+                <div id="more-menu" class="fc-menu" role="menu" hidden>
+                  <button id="lock-button" type="button" role="menuitem">Lock board</button>
+                  <button id="issue-link-button" type="button" role="menuitem" hidden>
+                    Issue new team link
+                  </button>
+                  <button id="copy-facilitator-button" type="button" role="menuitem" hidden>
+                    Copy facilitator link
+                  </button>
+                  <button id="regenerate-button" type="button" role="menuitem">
+                    Regenerate facilitator link
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
         <div class="sh-grid">

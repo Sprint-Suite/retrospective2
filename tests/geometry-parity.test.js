@@ -30,7 +30,7 @@ function seedDeleted() {
   );
   const times = [now + 7, now + 7, now + 3, now + 9];
   made.forEach((item, i) => items.softDelete(db, item, times[i]));
-  return { server: items.listDeletedItems(db, boardId).map(items.toClient), authorId };
+  return { server: items.wireItems(db, boardId, items.listDeletedItems(db, boardId)), authorId };
 }
 
 test('restorable and listDeletedItems agree on same-millisecond and reversed deletions', async () => {
@@ -38,6 +38,7 @@ test('restorable and listDeletedItems agree on same-millisecond and reversed del
   const { server, authorId } = seedDeleted();
   const state = initialState({
     participantId: authorId,
+    board: { serverNow: 0 },
     team: [],
     revision: 0,
     items: [],

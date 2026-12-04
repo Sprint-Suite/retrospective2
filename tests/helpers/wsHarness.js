@@ -1,4 +1,5 @@
 'use strict';
+const assert = require('node:assert/strict');
 const http = require('node:http');
 const net = require('node:net');
 const { Writable } = require('node:stream');
@@ -60,6 +61,23 @@ function makeBoard(db, clock, name = 'Sprint 1') {
   return { id, team, facilitator, creatorToken, creatorId: creator.id };
 }
 
+// A wait for a message that never comes fails the test instead of hanging the run.
+const WAIT_MS = 2000;
+
+function waitForMessage(waiters) {
+  return new Promise((resolve, reject) => {
+    const waiter = (msg) => {
+      clearTimeout(timer);
+      resolve(msg);
+    };
+    const timer = setTimeout(() => {
+      waiters.splice(waiters.indexOf(waiter), 1);
+      reject(new Error(`no message within ${WAIT_MS} ms`));
+    }, WAIT_MS);
+    waiters.push(waiter);
+  });
+}
+
 function openClient(url, { origin = ORIGIN, address } = {}) {
   const headers = {};
   if (origin !== null) headers.Origin = origin;
@@ -78,8 +96,7 @@ function openClient(url, { origin = ORIGIN, address } = {}) {
     sock.once('unexpected-response', (_req, res) => reject(new Error(`status ${res.statusCode}`)));
     sock.once('error', reject);
   });
-  const next = () =>
-    queue.length ? Promise.resolve(queue.shift()) : new Promise((r) => waiters.push(r));
+  const next = () => (queue.length ? Promise.resolve(queue.shift()) : waitForMessage(waiters));
   const send = (m) => sock.send(typeof m === 'string' ? m : JSON.stringify(m));
   return { sock, opened, closed, next, send, close: () => sock.close() };
 }
@@ -97,7 +114,9 @@ const teamJoin = (url, board, name = 'Bob') =>
 // Skips messages of other types; resolves with the first of `type`.
 async function nextOfType(client, type) {
   for (;;) {
-    const msg = await client.next();
+    const msg = await client.next().catch((err) => {
+      throw new Error(`${err.message} waiting for '${type}'`);
+    });
     if (msg.type === type) return msg;
   }
 }
@@ -138,10 +157,39 @@ function seedItems(env, board, count, { deleted = false, authorId = board.creato
   )();
 }
 
+// Every message type a client receives from now on, beside its own queue.
+function spy(client) {
+  const seen = [];
+  client.sock.on('message', (data) => seen.push(JSON.parse(data.toString()).type));
+  return seen;
+}
+
+// A read-only round trip drains, and proves the arrival of, every earlier event to this
+// socket: facilitators get links_checked, members a forbidden refusal.
+async function sync(client) {
+  client.send({ type: 'check_links', ref: 'sync' });
+  for (;;) {
+    const msg = await client.next();
+    if (msg.ref === 'sync' && (msg.type === 'links_checked' || msg.type === 'refused')) return;
+  }
+}
+
+// Sends msg with a ref and asserts it is refused with code, echoing the ref.
+async function refusedWith(client, msg, code) {
+  client.send({ ...msg, ref: 'r1' });
+  const got = await nextOfType(client, 'refused');
+  assert.equal(got.code, code);
+  assert.equal(got.ref, 'r1');
+}
+
 // A client frame must be masked; a zero mask leaves the payload as-is.
 function maskedTextFrame(text) {
   const payload = Buffer.from(text);
-  return Buffer.concat([Buffer.from([0x81, 0x80 | payload.length, 0, 0, 0, 0]), payload]);
+  const short = payload.length < 126;
+  const length = short
+    ? [0x80 | payload.length]
+    : [0x80 | 126, payload.length >> 8, payload.length & 0xff];
+  return Buffer.concat([Buffer.from([0x81, ...length, 0, 0, 0, 0]), payload]);
 }
 
 // A raw socket that completes the handshake but never answers a close frame.
@@ -168,7 +216,9 @@ function rawClient(url, address) {
     });
   const upgraded = until('\r\n\r\n').then(() => received.toString().split('\r\n')[0]);
   const sendText = (text) => socket.write(maskedTextFrame(text));
-  return { socket, closed, upgraded, until, sendText, received: () => received };
+  // One write, so the server reads every frame in the same chunk.
+  const sendTexts = (texts) => socket.write(Buffer.concat(texts.map(maskedTextFrame)));
+  return { socket, closed, upgraded, until, sendText, sendTexts, received: () => received };
 }
 
 module.exports = {
@@ -182,5 +232,8 @@ module.exports = {
   joinBoard,
   collectUntil,
   seedItems,
+  spy,
+  sync,
+  refusedWith,
   rawClient,
 };

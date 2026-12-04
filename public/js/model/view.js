@@ -8,6 +8,7 @@ export const ZOOM = { min: 0.5, max: 3, step: 1.2 };
 const MIN_BOARD_H = 1200;
 const BOTTOM_ROOM = 300;
 const FOCUS_MARGIN = 120;
+const REVEAL_MARGIN = 40;
 // A standard note's 18-unit text stays at least 12 px.
 const MIN_FIT = 12 / 18;
 
@@ -84,4 +85,20 @@ export function overlayBox(view, geometry) {
     height: box.height * s,
     fontSize: fontFor(geometry) * s,
   };
+}
+
+// The offset along one axis that brings [lo, hi] (screen px at offset 0) into a span.
+function reveal(offset, lo, hi, span) {
+  if (lo < offset) return lo;
+  return hi > offset + span ? Math.min(lo, hi - span) : offset;
+}
+
+// The smallest pan that shows rect (board units) with a margin; zoom unchanged.
+export function revealRect(view, rect, size, boardHeight) {
+  const s = scaleOf(view);
+  const m = REVEAL_MARGIN;
+  const x = reveal(view.x, (rect.x - m) * s, (rect.x + rect.w + m) * s, size.width);
+  const y = reveal(view.y, (rect.y - m) * s, (rect.y + rect.h + m) * s, size.height);
+  if (x === view.x && y === view.y) return view;
+  return clampView({ ...view, x, y }, size, boardHeight);
 }

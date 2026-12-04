@@ -57,18 +57,20 @@ export function readAndStripFragment() {
   const params = new URLSearchParams(raw);
   const t = params.get('t');
   const f = params.get('f');
-  const teamOk = t !== null && SECRET.test(t);
-  if (!teamOk || (f !== null && !SECRET.test(f))) return { malformed: true };
-  return f === null ? { teamSecret: t } : { teamSecret: t, facilitatorSecret: f };
+  const bad = (value) => value !== null && !SECRET.test(value);
+  if ((t === null && f === null) || bad(t) || bad(f)) return { malformed: true };
+  if (f === null) return { teamSecret: t };
+  return t === null ? { facilitatorSecret: f } : { teamSecret: t, facilitatorSecret: f };
 }
 
 export const loadToken = (boardId) => read(TOKEN + boardId);
 export const saveToken = (boardId, token) => write(TOKEN + boardId, token);
 export const clearToken = (boardId) => remove(TOKEN + boardId);
 
+export const facilKey = (boardId) => FACIL + boardId;
 export const loadFacil = (boardId) => readJson(FACIL + boardId);
 export const saveFacil = (boardId, facil) => write(FACIL + boardId, JSON.stringify(facil));
-export const clearFacil = (boardId) => remove(FACIL + boardId);
+const clearFacil = (boardId) => remove(FACIL + boardId);
 
 // Display-only details for the splash's "Your boards" list.
 export const loadBoardInfo = (boardId) => readJson(BOARD + boardId);
@@ -110,6 +112,8 @@ export function teamLink(boardId, teamSecret) {
   return `${location.origin}/b/${boardId}#t=${teamSecret}`;
 }
 
-export function facilitatorLink(boardId, { facilitatorSecret, teamSecret }) {
-  return `${location.origin}/b/${boardId}#f=${facilitatorSecret}&t=${teamSecret}`;
+// Pass teamSecret only when it is proven current; without it the link is `#f=…` alone.
+export function facilitatorLink(boardId, facilitatorSecret, teamSecret) {
+  const team = teamSecret ? `&t=${teamSecret}` : '';
+  return `${location.origin}/b/${boardId}#f=${facilitatorSecret}${team}`;
 }

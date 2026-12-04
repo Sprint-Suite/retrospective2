@@ -28,6 +28,7 @@ const entry = (kind, extra = {}) => ({
 function stateWith({ deleted, facilitator = false, activity = [] }) {
   return boardState.initialState({
     participantId: ME,
+    board: { serverNow: 0 },
     team: [{ id: ME, name: 'Me', colour: '#111111', isFacilitator: facilitator, online: true }],
     revision: 1,
     items: [],
@@ -50,6 +51,15 @@ test('describe covers every activity kind', () => {
     [entry('resized'), 'Ann resized #3'],
     [entry('deleted'), 'Ann deleted #3'],
     [entry('restored'), 'Ann restored #3'],
+    [entry('created', { detail: { from: '#14' }, ref: 'A3' }), 'Ann added A3 from #14'],
+    [entry('tidied', { ref: null, itemId: null }), 'Ann tidied the board'],
+    [entry('untidied', { ref: null, itemId: null }), 'Ann undid the tidy'],
+    [entry('timer_started', { ref: null, itemId: null }), 'Ann started the timer'],
+    [entry('timer_paused', { ref: null, itemId: null }), 'Ann paused the timer'],
+    [entry('timer_reset', { ref: null, itemId: null }), 'Ann reset the timer'],
+    [entry('removed', { ref: null, itemId: null, detail: { name: 'Alex' } }), 'Ann removed Alex'],
+    [entry('locked', { ref: null, itemId: null }), 'Ann locked the board'],
+    [entry('link_issued', { ref: null, itemId: null }), 'Ann issued a new team link'],
     [entry('purged', { ref: null, detail: { count: 12 } }), '12 deleted notes removed permanently'],
     [entry('purged', { ref: null, detail: { count: 1 } }), '1 deleted note removed permanently'],
   ];

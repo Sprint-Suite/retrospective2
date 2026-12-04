@@ -10,9 +10,11 @@ import {
 } from '../board-state.js';
 import { showToast } from '../ui.js';
 import { createMessage } from '../model/editor.js';
+import { kindAt, withLinkedActions } from '../model/actions.js';
 import { changedIds } from '../model/diff.js';
 import { refOf } from '../model/style.js';
 import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
+import { FULL_MESSAGE, actionProbe, createActionControls } from './action-controls.js';
 import { drawColumns } from './columns.js';
 import { EditorOverlay } from './editor-overlay.js';
 import { wireInteraction } from './interaction.js';
@@ -24,7 +26,6 @@ import { createStage } from './stage.js';
 import { wireNoteTool } from './tool.js';
 import { wireToolbar } from './toolbar.js';
 
-const FULL_MESSAGE = 'This board is full (300 notes)';
 const FONT_LOADS = ['400 18px "Hanken Grotesk"', '700 22px "Hanken Grotesk"'];
 
 let board = null;
@@ -34,8 +35,10 @@ let overlay = null;
 let refs = 0;
 let tool = null;
 let menu = null;
+let actions = null;
 const creates = new Set();
 const restores = new Set();
+const listeners = [];
 
 const ANIMATED = new Set(['item_deleted', 'item_restored']);
 const PANEL_EVENTS = new Set(['activity', 'item_deleted', 'item_restored', 'team', 'welcome']);
@@ -76,6 +79,18 @@ const send = (msg) => session.link?.send(msg);
 
 const newRef = () => `b${(refs += 1)}`;
 
+// For the banner panels: sends with a fresh ref and returns it.
+export function sendBoard(msg) {
+  const ref = newRef();
+  send({ ...msg, ref });
+  return ref;
+}
+
+// fn(state, msg) runs after every message the board is given, after each welcome, and with
+// msg { type: 'disconnected' } when the socket goes.
+export const onBoardState = (fn) => listeners.push(fn);
+const notify = (msg) => listeners.forEach((fn) => fn(session.state, msg));
+
 function paintedGeometry(ref) {
   const group = board.notes.node(itemByRef(ref)?.id);
   if (!group) return null;
@@ -94,7 +109,7 @@ const isOwnCreate = (msg) => msg.type === 'item_created' && creates.has(msg.ref)
 function place(geometry) {
   const ref = newRef();
   creates.add(ref);
-  send(createMessage(geometry, ref));
+  send(createMessage(geometry, ref, kindAt(geometry)));
 }
 
 function onCreateRefused(msg) {
@@ -124,6 +139,7 @@ function refreshControls() {
   renderPanel();
   menu?.refresh();
   tool?.refresh();
+  actions?.repaint();
 }
 
 function onRestoreRefused(msg) {
@@ -148,6 +164,8 @@ function makeMenu(container, stage, notes) {
     editing: (id) => overlay.editor?.itemId === id,
     onEdit: (item) => overlay.open(item, newRef()),
     onDelete: remove,
+    onCreateAction: (item) => actions.createFrom(item.id),
+    onOwner: (item) => actions.owner.open(item),
   });
   interaction.onSelect(made.refresh);
   stage.onViewChange(made.refresh);
@@ -155,8 +173,9 @@ function makeMenu(container, stage, notes) {
   return made;
 }
 
-function render(prev, animate) {
-  board.notes.sync(session.state, changedIds(prev, session.state), { animate });
+function render(prev, animate, fly = []) {
+  const ids = withLinkedActions(session.state, changedIds(prev, session.state));
+  board.notes.sync(session.state, ids, { animate, fly });
   resizeBoard();
   overlay.onView(board.stage.getView());
   menu?.refresh();
@@ -188,6 +207,7 @@ function makeOverlay(container, stage, notes) {
     changed: () => tool?.refresh(),
   });
   stage.onViewChange((view) => editor.onView(view));
+  notes.onSettled = (id) => editor.editor?.itemId === id && editor.onView(stage.getView());
   stage.stage.on('dblclick dbltap', (event) => {
     const item = session.state.items[event.target.findAncestor?.('.note', true)?.id()];
     const allowed = item && canMutate(session.state) && canChangeText(session.state, item);
@@ -209,6 +229,7 @@ function makeProbe(stage, columns) {
     font: (ref) => bodyOf(ref)?.fontSize() ?? null,
     holder: (ref) => session.state.holds[itemByRef(ref)?.id] ?? null,
     overlayDelta,
+    ...actionProbe((ref) => board.notes.node(itemByRef(ref)?.id), board.container),
     geometry: paintedGeometry,
     column: (ref) => {
       const geometry = paintedGeometry(ref);
@@ -220,6 +241,18 @@ function makeProbe(stage, columns) {
 // The browser's "Leave site?" prompt while note text is not yet saved.
 function guardUnload(event) {
   if (overlay.hasUnsaved()) event.preventDefault();
+}
+
+// Moves, resizes, and the drops that link a note or make an action from it.
+function wireGestures({ stage, notes, columns, container }) {
+  const getState = () => session.state;
+  const created = (item, ref) => overlay.created(item, ref);
+  actions = createActionControls({ stage, notes, container, getState, send, newRef, created });
+  interaction = wireInteraction({
+    ...{ stage, notes, columns, send, getState, newRef },
+    onDrop: (id, geometry) => actions.outcome(id, geometry),
+    onDropped: (id, outcome) => actions.dropped(id, outcome),
+  });
 }
 
 function build() {
@@ -235,9 +268,8 @@ function build() {
   const notes = new NoteLayer(stage.layers, { person: personOf });
   board = { stage, columns, notes, container, height: null };
   wireToolbar(stage, container);
-  const getState = () => session.state;
-  interaction = wireInteraction({ stage, notes, columns, send, getState, newRef });
   overlay = makeOverlay(container, stage, notes);
+  wireGestures(board);
   menu = makeMenu(container, stage, notes);
   tool = wireNoteTool({
     stage,
@@ -257,6 +289,7 @@ function build() {
 export async function startBoard(welcome, link) {
   const prev = session.state;
   session = { state: initialState(welcome), link };
+  notify(welcome);
   if (board) {
     render(prev, false);
     overlay.welcomed(session.state);
@@ -272,11 +305,17 @@ export function boardMessage(msg) {
   if (!session.state) return;
   const prev = session.state;
   session.state = applyEvent(prev, msg);
+  notify(msg);
   if (!board) return;
-  render(prev, ANIMATED.has(msg.type) || isOwnCreate(msg));
+  render(
+    prev,
+    ANIMATED.has(msg.type) || isOwnCreate(msg) || actions.isOwnCreate(msg),
+    msg.type === 'items_moved' ? msg.items : [],
+  );
   interaction.onEvent(msg);
-  overlay.onEvent(msg);
+  overlay.onEvent(msg, session.state);
   onOwnCreate(msg);
+  actions.onEvent(msg);
   onCreateRefused(msg);
   onRestoreRefused(msg);
   if (PANEL_EVENTS.has(msg.type)) renderPanel();
@@ -285,9 +324,13 @@ export function boardMessage(msg) {
 export function boardDisconnected() {
   creates.clear();
   restores.clear();
-  if (session.state) session.state = disconnected(session.state);
+  if (session.state) {
+    session.state = disconnected(session.state);
+    notify({ type: 'disconnected' });
+  }
   tool?.disarm();
   interaction?.disconnected();
   overlay?.disconnected();
+  actions?.disconnected();
   if (board) refreshControls();
 }

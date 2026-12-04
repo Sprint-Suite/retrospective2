@@ -97,3 +97,19 @@ test('overlayBox places the text box in container px, and scale 2 doubles every 
   const scrolled = v.overlayBox({ fit: 1, zoom: 1, x: 30, y: 40 }, geometry);
   assert.deepEqual([scrolled.left, scrolled.top], [80, 170]);
 });
+
+test('revealRect pans down just enough to show a rect below the viewport, with a margin', () => {
+  const view = viewAt(1600, { y: 0 });
+  const size = { width: 1600, height: 700 };
+  const next = v.revealRect(view, { x: 100, y: 1000, w: 180, h: 130 }, size, 4000);
+  assert.equal(next.zoom, 1);
+  assert.equal(next.x, 0);
+  assert.equal(next.y, 1000 + 130 + 40 - 700);
+});
+
+test('revealRect leaves a rect already in view where it is, and pans up to one above', () => {
+  const view = viewAt(1600, { y: 500 });
+  const size = { width: 1600, height: 700 };
+  assert.deepEqual(v.revealRect(view, { x: 100, y: 700, w: 180, h: 130 }, size, 4000), view);
+  assert.equal(v.revealRect(view, { x: 100, y: 300, w: 180, h: 130 }, size, 4000).y, 260);
+});

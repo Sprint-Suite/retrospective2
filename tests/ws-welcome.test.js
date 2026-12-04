@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createItem, softDelete, toClient } = require('../lib/items');
+const { createItem, softDelete, wireItem } = require('../lib/items');
 const { GEOMETRY } = require('../lib/geometry');
 const {
   startServer,
@@ -54,7 +54,7 @@ test('welcome carries the live items and the current revision', async () => {
   env.db.prepare('UPDATE boards SET revision = 7 WHERE id = ?').run(board.id);
   const { reply } = await teamJoin(board);
   assert.equal(reply.revision, 7);
-  assert.deepEqual(reply.items, [toClient(item)]);
+  assert.deepEqual(reply.items, [wireItem(env.db, item)]);
 });
 
 test('a rejoin logs nothing and broadcasts no activity', async () => {
@@ -128,4 +128,37 @@ test('a member is not sent another participant deleted item; a facilitator is', 
   );
   const fac = await joinBoard(env, board, { as: 'facilitator', name: 'Fay' });
   assert.deepEqual(fac.welcome.deleted.map((i) => i.id).sort(), [theirs.id, mine.id].sort());
+});
+
+test('welcome.board is the board wire object', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const { reply } = await teamJoin(board);
+  assert.equal(typeof reply.board.serverNow, 'number');
+  const { serverNow, ...rest } = reply.board;
+  assert.equal(serverNow, env.clock.t);
+  assert.deepEqual(rest, {
+    id: board.id,
+    name: reply.board.name,
+    expiresAt: reply.board.expiresAt,
+    locked: false,
+    tidyUndo: false,
+    linkGen: { team: 1, facilitator: 1 },
+    timer: { state: 'idle', durationMs: 300000, endsAt: null, remainingMs: null },
+  });
+});
+
+test('a welcomed action carries an empty owner and no links', async () => {
+  const board = makeBoard(env.db, env.clock);
+  const geometry = { x: 0, y: 0, ...GEOMETRY.standard };
+  const { id } = createItem(env.db, {
+    boardId: board.id,
+    kind: 'action',
+    authorId: board.creatorId,
+    geometry,
+    now: env.clock.t,
+  });
+  const { reply } = await teamJoin(board);
+  const action = reply.items.find((item) => item.id === id);
+  assert.equal(action.owner, '');
+  assert.deepEqual(action.links, []);
 });
