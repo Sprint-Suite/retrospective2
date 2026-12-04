@@ -1,6 +1,6 @@
 # Handover — Retro Whiteboard rebuild
 
-**Current position (2026-12-04):** Stage 4 (Facilitator) is complete on `feat/whiteboard-stage4`. It delivers Tidy/Undo tidy, the shared timer, actions (Create action, drag into Actions, drop on an action, links, owner) and moderation (Remove, Lock, Share/Issue new team link, Regenerate facilitator link), plus per-secret link generations in the browser. It was built through subagent-driven development, with a per-task review, a whole-branch review and ChatGPT's stage review, and had one fix wave plus a follow-up that ChatGPT verified. David ruled on the one escalation: add a role epoch to the browser's link storage. The PR is open for David to merge.
+**Current position (2026-12-04):** Stage 4 (Facilitator) is complete on `feat/whiteboard-stage4`. It delivers Tidy/Undo tidy, the shared timer, actions (Create action, drag into Actions, drop on an action, links, owner) and moderation (Remove, Lock, Share/Issue new team link, Regenerate facilitator link), plus per-secret link generations in the browser. It was built through subagent-driven development, with a per-task review, a whole-branch review and ChatGPT's stage review, and had one fix wave plus follow-ups from ChatGPT's fix-wave debate (cross-tab link storage serialized with Web Locks). David ruled on the one escalation: add a role epoch to the browser's link storage. The PR is open for David to merge.
 
 **Next:** once the Stage 4 PR merges, write the Stage 5 plan (Export, retention, ship) against the code as built, and take it through a TagTeam debate before building.
 
@@ -32,6 +32,7 @@ Stage 4:
 - The editor overlaps an action's footer.
 - `board-actions` `select()` races the Create-action pan, so it is fragile under load.
 - The stagger e2e is frame-timing sensitive.
+- Link storage: a lock rejection (e.g. storage quota) is unhandled and skips the panel refresh; Invite can show while the tab's generation lags and then copies nothing; a fragment merge is dropped if a clear is queued ahead of it; the no-Web-Locks path is unit-tested only.
 - Code tidy-ups:
   - `boardState` runs `linksByAction` twice;
   - `endForbiddenEdit` evaluates `isLive` twice;
