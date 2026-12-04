@@ -76,7 +76,7 @@ Set `WHITEBOARD_DB_PATH` to target a specific file.
 
 ## Deployment
 
-See `docs/deployment.md` for the systemd unit, Nginx config, and backup policy.
+See `docs/deployment.md` for the systemd unit, Apache config, and backup policy.
 
 ## Session Log
 

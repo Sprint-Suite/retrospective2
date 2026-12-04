@@ -1,8 +1,8 @@
 # Handover — Retro Whiteboard rebuild
 
-**Current position (2026-12-04):** Stage 5 (Export, retention, ship) is merged to `main` (PR #9): export (CSV, activity CSV, JSON, Copy for Confluence) and Delete board over the WebSocket (David's ruling; the HMAC HTTP tokens and `RETRO_TOKEN_KEY` are gone), daily counters, `counters` maintenance command, privacy page with `david@sprintsuite.uk`, deploy files and the cutover runbook. David's manual checks passed (Confluence Cloud paste, CSV in Excel). They found two bugs, now fixed: a click on empty board did not clear the selection (pan captured the pointer at once), and the timer's length form hid the clock and offered `00:00` after the timer ended.
+**Current position (2026-12-04):** The rebuild is live on sprintretro.uk. Stage 5 (Export, retention, ship) merged as PR #9 and the click-away and timer-form fixes from David's manual checks as PR #10. The cutover ran the same day: production is Apache, not nginx, and `docs/deployment.md` now records what was done, where the backups are, and an Apache Rollback.
 
-**Next:** Run the cutover in `docs/deployment.md` ("Cutover from the card app") on `ssh ionos`, one command at a time, at a quiet time (the site is down from stopping the old app to starting the new one). Set a reminder for the 30-day removal date the cutover records. Then fix the local dev units (`retro-ws.service`, `retrospective.service` crash-loop on this machine).
+**Next:** On or after 2027-01-03, run "Removal after 30 days" in `docs/deployment.md` on `ssh ionos`; the privacy page promises the old app's data is deleted then. Then fix the local dev units (`retro-ws.service`, `retrospective.service` crash-loop on this machine).
 
 **Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · Stage 5 plan `docs/superpowers/plans/2026-12-04-whiteboard-stage5-ship.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
@@ -16,7 +16,7 @@ Stage 5:
 - `facilitator.js` `wire()` is near 30 lines.
 - Tests: the ws-delete "never answers close" test exercises the flush path, not the fallback timer; the busy-checkpoint sweep test waits about 5 s; Activity CSV `moved` shows raw column keys.
 - `counters` prints only days with rows.
-- Runbook (fails closed): template units from `list-unit-files` can halt the pre-flight; a oneshot service recorded active mismatches on rollback; the removal guard's `cmp` fails after a release changes the unit; the map grep skips `nginx.conf`.
+- Removal (fails closed): the guard's `cmp` fails if a release has changed the unit since the cutover.
 - The `board-actions` Create-action e2e flakes under load (same `select()` race as below).
 
 
