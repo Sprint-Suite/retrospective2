@@ -74,8 +74,14 @@ function member(person, me) {
   return item;
 }
 
+// Online members first; the given order is kept within each group. Returns a copy.
+export const teamOrder = (team) => [
+  ...team.filter((p) => p.online),
+  ...team.filter((p) => !p.online),
+];
+
 export function renderTeam(team, me) {
-  $('team-list').replaceChildren(...team.map((p) => member(p, me)));
+  $('team-list').replaceChildren(...teamOrder(team).map((p) => member(p, me)));
   const online = team.filter((p) => p.online).length;
   $('team-count').textContent = `${online} online`;
 }

@@ -102,3 +102,19 @@ test('forgetDeleted drops one deleted item and leaves the rest', () => {
   const next = boardState.forgetDeleted(state, 'i1');
   assert.deepEqual(Object.keys(next.deleted), ['i2']);
 });
+
+test('teamOrder puts online first, keeps order within groups and does not mutate', async () => {
+  const { teamOrder } = await import('../public/js/board-view.js');
+  const team = [
+    { id: 'a', online: false },
+    { id: 'b', online: true },
+    { id: 'c', online: false },
+    { id: 'd', online: true },
+  ];
+  const copy = [...team];
+  assert.deepEqual(
+    teamOrder(team).map((p) => p.id),
+    ['b', 'd', 'a', 'c'],
+  );
+  assert.deepEqual(team, copy);
+});
