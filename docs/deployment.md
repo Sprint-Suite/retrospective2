@@ -194,7 +194,7 @@ After deployment, test on the live domain:
 - `curl -s -w '\n' https://sprintretro.uk/health` returns `{"ok":true}`.
 - Create a board from the splash page (Turnstile passes) and note the team and facilitator links.
 - Open the team link in a second browser, join with a name, and confirm both appear in presence.
-- Export the board (CSV, JSON, Copy for Confluence), then use Delete now and confirm the link no longer opens the board.
+- Export the board (CSV, JSON, Copy for Confluence), then use Delete board… and confirm the link no longer opens the board.
 - Restart the service and confirm a board is still there.
 
 ## Release Updates
@@ -255,7 +255,7 @@ SITE=$(grep -ls 'server_name.*sprintretro' /etc/nginx/sites-enabled/*); echo "$S
 command -v sqlite3 || sudo apt-get install -y sqlite3
 ```
 
-**2. Create the backup directory.** It is root-owned, mode 700, and its files are mode 600. The removal date is cutover plus 30 days.
+**2. Create the backup directory.** It is root-owned, mode 700. Files the runbook writes into it are made mode 600 by name; saved unit files and drop-in directories keep their own owner and mode. The removal date is cutover plus 30 days.
 
 ```bash
 BK=/var/backups/retrospective-cutover-$(date +%F); sudo install -d -m 700 -o root -g root "$BK"
@@ -304,6 +304,10 @@ sudo cp /var/www/retrospective/.env "$BK/old.env"
 ```
 
 ```bash
+sudo chmod 600 "$BK/old.env"
+```
+
+```bash
 OLD_COMMIT=$(git -C /var/www/retrospective rev-parse HEAD); echo "$OLD_COMMIT" | sudo tee "$BK/old-commit"
 ```
 
@@ -317,20 +321,68 @@ git -C /var/www/retrospective diff | sudo tee "$BK/old-git.diff" >/dev/null
 
 The `old-git-status` output above must be empty. If the old checkout has local changes, stop and decide what to do with them before step 6.
 
-Copy the old unit files (a unit that reports no path, such as a timer from a package, has nothing to copy):
+Record each unit's enablement and run state. Rollback restores exactly this:
 
 ```bash
-for u in $OLD_UNITS; do sudo cp "$(systemctl show -p FragmentPath --value $u)" "$BK/"; done
+for u in $OLD_UNITS; do echo "$u $(systemctl is-enabled "$u") $(systemctl is-active "$u")"; done | sudo tee "$BK/old-unit-state"
+```
+
+Every unit's second word must be exactly `enabled`, `disabled` or `static`. This must print nothing:
+
+```bash
+sudo awk '$2 !~ /^(enabled|disabled|static)$/' "$BK/old-unit-state"
+```
+
+If it prints a line, stop. This unit's state isn't handled by this runbook; resolve it with David before cutover.
+
+Copy the old unit files with their owner, mode and timestamps (a unit that reports no path has nothing to copy):
+
+```bash
+for u in $OLD_UNITS; do f=$(systemctl show -p FragmentPath --value "$u"); if [ -n "$f" ]; then sudo cp -a "$f" "$BK/$u"; fi; done
+```
+
+Check every unit that has a unit file now has a saved copy. This must print nothing; if it names a unit, stop and copy it before going on:
+
+```bash
+for u in $OLD_UNITS; do f=$(systemctl show -p FragmentPath --value "$u"); if [ -n "$f" ] && ! sudo test -e "$BK/$u"; then echo "MISSING $u"; fi; done
+```
+
+Lock down the recorded values:
+
+```bash
+sudo chmod 600 "$BK"/{REMOVE-AFTER,old-units,old-db-path,nginx-site-path,nginx-site,old-db-owner,old-db-mode}
+```
+
+```bash
+sudo chmod 600 "$BK"/{old-env-owner,old-env-mode,old-commit,old-git-status,old-git.diff,old-unit-state}
 ```
 
 ```bash
 sudo ls -l "$BK"
 ```
 
-**4. Stop and disable each writer, then confirm nothing holds the files.**
+**4. Stop the units that were running and disable the ones that were enabled, then confirm nothing holds the files.** List the units recorded active (static ones included):
 
 ```bash
-sudo systemctl disable --now $OLD_UNITS
+STOP=$(sudo awk '$3 == "active" {print $1}' "$BK/old-unit-state"); echo "$STOP"
+```
+
+If it printed any units, stop them:
+
+```bash
+sudo systemctl stop $STOP
+```
+
+List the units recorded enabled:
+
+```bash
+OFF=$(sudo awk '$2 == "enabled" {print $1}' "$BK/old-unit-state"); echo "$OFF"
+```
+
+If it printed any units, disable them:
+
+```bash
+sudo systemctl disable $OFF
 ```
 
 ```bash
@@ -355,10 +407,10 @@ sudo sqlite3 "$OLD_DB" ".backup $BK/retros.db"
 sudo sqlite3 "$BK/retros.db" 'PRAGMA integrity_check;'
 ```
 
-It must print `ok`. Then lock the files down:
+It must print `ok`. Then lock the snapshot down:
 
 ```bash
-sudo find "$BK" -type f -exec chmod 600 {} +
+sudo chmod 600 "$BK/retros.db"
 ```
 
 ```bash
@@ -409,7 +461,13 @@ id retrospective
 ls -ld /var/lib/retrospective
 ```
 
-**7. Write the new `.env`** from values held in shell variables. Values are plain (see Server Setup). Enter the Turnstile keys without echo:
+**7. Write the new `.env`** from values held in shell variables. Values are plain (see Server Setup). First replace the file with an empty one that only root and the service can read, so no secret is ever written to a world-readable file:
+
+```bash
+sudo install -m 640 -o root -g retrospective /dev/null /var/www/retrospective/.env
+```
+
+Enter the Turnstile keys without echo:
 
 ```bash
 read -rp 'Turnstile site key: ' TS_SITE
@@ -427,12 +485,10 @@ printf '%s\n' NODE_ENV=production PORT=3001 PUBLIC_ORIGIN=https://sprintretro.uk
 printf '%s\n' "TURNSTILE_SITE_KEY=$TS_SITE" "TURNSTILE_SECRET_KEY=$TS_SECRET" WHITEBOARD_DB_PATH=/var/lib/retrospective/whiteboard.db | sudo tee -a /var/www/retrospective/.env >/dev/null
 ```
 
-```bash
-sudo chown root:retrospective /var/www/retrospective/.env
-```
+Check the owner and mode are still `root retrospective 640`:
 
 ```bash
-sudo chmod 640 /var/www/retrospective/.env
+sudo stat -c '%U %G %a' /var/www/retrospective/.env
 ```
 
 ```bash
@@ -501,7 +557,7 @@ If the test fails, put the old file back with `sudo cp "$BK/nginx-site" "$SITE"`
 sudo systemctl reload nginx
 ```
 
-**10. Smoke test on `https://sprintretro.uk`:** create a board, join from a second browser, add a note, export, then Delete now. Confirm `http://sprintretro.uk` and `https://www.sprintretro.uk` both land on the HTTPS apex. `PUBLIC_ORIGIN` is the apex, so if `www` does not redirect, add `return 301 https://sprintretro.uk$request_uri;` in the `www` 443 server block, then repeat `sudo nginx -t` and the reload.
+**10. Smoke test on `https://sprintretro.uk`:** create a board, join from a second browser, add a note, export, then Delete board…. Confirm `http://sprintretro.uk` and `https://www.sprintretro.uk` both land on the HTTPS apex. `PUBLIC_ORIGIN` is the apex, so if `www` does not redirect, add `return 301 https://sprintretro.uk$request_uri;` in the `www` 443 server block, then repeat `sudo nginx -t` and the reload.
 
 ### Rollback
 
@@ -563,22 +619,14 @@ sudo chown "$(sudo cat "$BK/old-env-owner")" /var/www/retrospective/.env
 sudo chmod "$(sudo cat "$BK/old-env-mode")" /var/www/retrospective/.env
 ```
 
-Restore the old unit files and drop-in directories, then reload systemd:
+Restore the saved unit files and drop-in directories with their owner and mode, then reload systemd:
 
 ```bash
-for u in $OLD_UNITS; do sudo cp "$BK/$u" /etc/systemd/system/; done
-```
-
-```bash
-for u in $OLD_UNITS; do sudo chmod 644 "/etc/systemd/system/$u"; done
+for u in $OLD_UNITS; do if sudo test -e "$BK/$u"; then sudo cp -a "$BK/$u" /etc/systemd/system/; fi; done
 ```
 
 ```bash
 for d in $(sudo find "$BK" -maxdepth 1 -name '*.d'); do sudo cp -a "$d" /etc/systemd/system/; done
-```
-
-```bash
-sudo find /etc/systemd/system -path '*.d/*' -newer "$BK/old-units" -type f -exec chmod 644 {} +
 ```
 
 ```bash
@@ -603,10 +651,34 @@ sudo chown "$(sudo cat "$BK/old-db-owner")" "$OLD_DB"
 sudo chmod "$(sudo cat "$BK/old-db-mode")" "$OLD_DB"
 ```
 
-Start the old units:
+Re-enable only the units recorded enabled (units recorded disabled or static get no enablement change):
 
 ```bash
-sudo systemctl enable --now $OLD_UNITS
+ON=$(sudo awk '$2 == "enabled" {print $1}' "$BK/old-unit-state"); echo "$ON"
+```
+
+If it printed any units, enable them:
+
+```bash
+sudo systemctl enable $ON
+```
+
+Start only the units recorded active:
+
+```bash
+START=$(sudo awk '$3 == "active" {print $1}' "$BK/old-unit-state"); echo "$START"
+```
+
+If it printed any units, start them:
+
+```bash
+sudo systemctl start $START
+```
+
+Check each unit against the record. On every line the two pairs must match:
+
+```bash
+sudo cat "$BK/old-unit-state" | while read -r u e a; do echo "$u recorded: $e $a now: $(systemctl is-enabled "$u") $(systemctl is-active "$u")"; done
 ```
 
 Boards created in the new app stay in `/var/lib/retrospective/whiteboard.db` and are not carried back.
@@ -639,10 +711,10 @@ git -C /var/www/retrospective rev-parse HEAD
 sudo cat "$BK/old-commit"
 ```
 
-Guard 3: every old unit not named `retrospective.service` must report `disabled`:
+Guard 3: every old unit not named `retrospective.service` must report `disabled` or `static`, and `inactive`:
 
 ```bash
-for u in $(sudo cat "$BK/old-units" | grep -v '^retrospective.service$'); do systemctl is-enabled "$u"; done
+for u in $(sudo cat "$BK/old-units" | grep -v '^retrospective.service$'); do echo "$u $(systemctl is-enabled "$u") $(systemctl is-active "$u")"; done
 ```
 
 Guard 4: the new app must answer:
