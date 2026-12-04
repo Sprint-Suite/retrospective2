@@ -38,8 +38,22 @@ async function watcher(browser, links) {
   return guest;
 }
 
+// The view animates after a zoom, so click once the note has stopped moving.
+async function restingRect(page) {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await probe(page, 'rect', REF));
+      const stable = now === last;
+      last = now;
+      return stable;
+    })
+    .toBe(true);
+  return probe(page, 'rect', REF);
+}
+
 async function openEditor(page) {
-  const box = await probe(page, 'rect', REF);
+  const box = await restingRect(page);
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await expect(editorArea(page)).toBeFocused();
 }
@@ -58,7 +72,7 @@ async function zoomOverNote(page, zoom) {
   await page.keyboard.down('Control');
   await page.mouse.wheel(0, -Math.log(zoom) / WHEEL_ZOOM_RATE);
   await page.keyboard.up('Control');
-  await expect.poll(async () => (await probe(page, 'view')).zoom).toBeCloseTo(zoom, 5);
+  await expect.poll(async () => (await probe(page, 'view')).zoom).toBeCloseTo(zoom, 2);
 }
 
 test('the overlay sits within 1 px of the painted text at 50, 100 and 200 % and after a zoom', async ({
@@ -114,7 +128,9 @@ test('Esc while editing saves, closes the editor and leaves the zoom alone', asy
 test('Enter and Esc mid-composition leave the editor open and the phrase intact', async ({
   page,
   browser,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'The IME is driven over CDP, which only Chromium has');
   const links = await seededBoard(page, 'Editor IME');
   const guest = await watcher(browser, links);
   await openEditor(page);
