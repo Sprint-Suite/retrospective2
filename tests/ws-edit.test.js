@@ -176,6 +176,7 @@ test('edit_renew from a revoked facilitator ends the lease and refuses forbidden
   f.send({ type: 'edit_renew', itemId: item.id, ref: 'r9' });
   assert.deepEqual(await nextOfType(f, 'refused'), refused('forbidden', item.id, { ref: 'r9' }));
   const ended = { type: 'edit_ended', itemId: item.id, by: f.id };
+  assert.deepEqual(await nextOfType(f, 'edit_ended'), ended);
   assert.deepEqual(await nextOfType(a, 'edit_ended'), ended);
   assert.deepEqual(await nextOfType(b, 'edit_ended'), ended);
 });

@@ -60,6 +60,23 @@ function makeBoard(db, clock, name = 'Sprint 1') {
   return { id, team, facilitator, creatorToken, creatorId: creator.id };
 }
 
+// A wait for a message that never comes fails the test instead of hanging the run.
+const WAIT_MS = 2000;
+
+function waitForMessage(waiters) {
+  return new Promise((resolve, reject) => {
+    const waiter = (msg) => {
+      clearTimeout(timer);
+      resolve(msg);
+    };
+    const timer = setTimeout(() => {
+      waiters.splice(waiters.indexOf(waiter), 1);
+      reject(new Error(`no message within ${WAIT_MS} ms`));
+    }, WAIT_MS);
+    waiters.push(waiter);
+  });
+}
+
 function openClient(url, { origin = ORIGIN, address } = {}) {
   const headers = {};
   if (origin !== null) headers.Origin = origin;
@@ -78,8 +95,7 @@ function openClient(url, { origin = ORIGIN, address } = {}) {
     sock.once('unexpected-response', (_req, res) => reject(new Error(`status ${res.statusCode}`)));
     sock.once('error', reject);
   });
-  const next = () =>
-    queue.length ? Promise.resolve(queue.shift()) : new Promise((r) => waiters.push(r));
+  const next = () => (queue.length ? Promise.resolve(queue.shift()) : waitForMessage(waiters));
   const send = (m) => sock.send(typeof m === 'string' ? m : JSON.stringify(m));
   return { sock, opened, closed, next, send, close: () => sock.close() };
 }
@@ -97,7 +113,9 @@ const teamJoin = (url, board, name = 'Bob') =>
 // Skips messages of other types; resolves with the first of `type`.
 async function nextOfType(client, type) {
   for (;;) {
-    const msg = await client.next();
+    const msg = await client.next().catch((err) => {
+      throw new Error(`${err.message} waiting for '${type}'`);
+    });
     if (msg.type === type) return msg;
   }
 }
