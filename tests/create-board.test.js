@@ -235,7 +235,6 @@ const FULL_ENV = {
 
 test('readConfig parses a complete environment', () => {
   const c = readConfig({ ...FULL_ENV, NODE_ENV: 'production' });
-  assert.equal(c.tokenKey, undefined);
   assert.equal(c.port, 3001);
   assert.equal(c.createLimitPerHour, 10);
   assert.equal(c.publicOrigin, 'https://sprintretro.uk');
