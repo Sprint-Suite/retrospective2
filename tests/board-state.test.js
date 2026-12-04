@@ -20,7 +20,7 @@ const ITEM = {
 const WELCOME = {
   type: 'welcome',
   participantId: ME,
-  board: { id: 'b', name: 'B' },
+  board: { id: 'b', name: 'B', serverNow: 0 },
   team: [],
   revision: 3,
   items: [],
@@ -205,4 +205,59 @@ test('canMutate is true from a welcome until a disconnect, and events keep it of
   assert.equal(mod.canMutate(mod.applyEvent(offline, entry(1))), false);
   assert.equal(mod.canMutate(mod.initialState(WELCOME)), true);
   assert.equal(mod.canMutate(null), false);
+});
+
+const TIMER = { state: 'idle', durationMs: 300000, endsAt: null, remainingMs: null };
+const BOARD = { id: 'b', name: 'B', locked: false, tidyUndo: false, timer: TIMER };
+
+test('initialState keeps the board with the clock offset at receipt', () => {
+  const welcome = { ...WELCOME, board: { ...BOARD, serverNow: 5000 } };
+  const state = mod.initialState(welcome, 3000);
+  assert.equal(state.board.clockOffset, 2000);
+  assert.equal(state.board.name, 'B');
+});
+
+test('a board event replaces the board and recomputes the offset', () => {
+  const state = mod.initialState({ ...WELCOME, board: { ...BOARD, serverNow: 0 } }, 0);
+  const next = mod.applyEvent(state, {
+    type: 'board',
+    board: { ...BOARD, locked: true, serverNow: Date.now() + 90_000 },
+  });
+  assert.equal(next.board.locked, true);
+  assert.ok(Math.abs(next.board.clockOffset - 90_000) < 1000);
+});
+
+test('items_moved puts every item and takes the revision', () => {
+  const two = mod.initialState({ ...WELCOME, items: [ITEM, { ...ITEM, id: 'i2' }] });
+  const next = mod.applyEvent(two, {
+    type: 'items_moved',
+    items: [
+      { ...ITEM, x: 13 },
+      { ...ITEM, id: 'i2', x: 207 },
+    ],
+    rev: 9,
+  });
+  assert.equal(next.items.i1.x, 13);
+  assert.equal(next.items.i2.x, 207);
+  assert.equal(next.revision, 9);
+});
+
+test('item_updated puts the item', () => {
+  const next = mod.applyEvent(withItem(), {
+    type: 'item_updated',
+    item: { ...ITEM, owner: 'Alex' },
+    rev: 6,
+  });
+  assert.equal(next.items.i1.owner, 'Alex');
+  assert.equal(next.revision, 6);
+});
+
+test('isFacilitator follows my row in the team', () => {
+  const as = (isFac) => ({
+    ...mod.initialState(WELCOME),
+    team: [{ id: ME, isFacilitator: isFac }],
+  });
+  assert.equal(mod.isFacilitator(as(true)), true);
+  assert.equal(mod.isFacilitator(as(false)), false);
+  assert.equal(mod.isFacilitator(null), false);
 });

@@ -36,6 +36,7 @@ let tool = null;
 let menu = null;
 const creates = new Set();
 const restores = new Set();
+const listeners = [];
 
 const ANIMATED = new Set(['item_deleted', 'item_restored']);
 const PANEL_EVENTS = new Set(['activity', 'item_deleted', 'item_restored', 'team', 'welcome']);
@@ -75,6 +76,18 @@ function rectOf(ref) {
 const send = (msg) => session.link?.send(msg);
 
 const newRef = () => `b${(refs += 1)}`;
+
+// For the banner panels: sends with a fresh ref and returns it.
+export function sendBoard(msg) {
+  const ref = newRef();
+  send({ ...msg, ref });
+  return ref;
+}
+
+// fn(state, msg) runs after every message the board is given, after each welcome, and with
+// msg { type: 'disconnected' } when the socket goes.
+export const onBoardState = (fn) => listeners.push(fn);
+const notify = (msg) => listeners.forEach((fn) => fn(session.state, msg));
 
 function paintedGeometry(ref) {
   const group = board.notes.node(itemByRef(ref)?.id);
@@ -257,6 +270,7 @@ function build() {
 export async function startBoard(welcome, link) {
   const prev = session.state;
   session = { state: initialState(welcome), link };
+  notify(welcome);
   if (board) {
     render(prev, false);
     overlay.welcomed(session.state);
@@ -272,10 +286,11 @@ export function boardMessage(msg) {
   if (!session.state) return;
   const prev = session.state;
   session.state = applyEvent(prev, msg);
+  notify(msg);
   if (!board) return;
   render(prev, ANIMATED.has(msg.type) || isOwnCreate(msg));
   interaction.onEvent(msg);
-  overlay.onEvent(msg);
+  overlay.onEvent(msg, session.state);
   onOwnCreate(msg);
   onCreateRefused(msg);
   onRestoreRefused(msg);
@@ -285,7 +300,10 @@ export function boardMessage(msg) {
 export function boardDisconnected() {
   creates.clear();
   restores.clear();
-  if (session.state) session.state = disconnected(session.state);
+  if (session.state) {
+    session.state = disconnected(session.state);
+    notify({ type: 'disconnected' });
+  }
   tool?.disarm();
   interaction?.disconnected();
   overlay?.disconnected();

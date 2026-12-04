@@ -16,7 +16,7 @@ export function secretCandidate(fragment, storedFacil) {
   if (fragment.teamSecret) {
     return { field: 'teamSecret', value: fragment.teamSecret, stored: false, facil: null };
   }
-  if (storedFacil) {
+  if (storedFacil?.facilitatorSecret) {
     const value = storedFacil.facilitatorSecret;
     return { field: 'facilitatorSecret', value, stored: true, facil: storedFacil };
   }

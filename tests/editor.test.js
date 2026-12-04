@@ -68,7 +68,7 @@ test('stale, being_edited and gone refusals give back an editable draft with the
     ['stale', mod.STALE_MESSAGE, false],
     ['being_edited', mod.HELD_MESSAGE, false],
     ['gone', mod.DELETED_MESSAGE, true],
-    ['forbidden', 'Refused: forbidden', false],
+    ['forbidden', mod.FORBIDDEN_MESSAGE, true],
   ];
   for (const [code, notice, gone] of cases) {
     const { editor, send } = mod.editorEvent(saving(), refusal(code));
@@ -361,4 +361,26 @@ test('the create message for a click at the board top-left passes the server sch
   const msg = mod.createMessage(geometry, 'b1');
   assert.deepEqual(msg, { type: 'create', kind: 'note', ref: 'b1', ...geometry });
   assert.equal(sessionMessageSchema.safeParse(msg).success, true);
+});
+
+test('a forbidden refusal without a ref ends an edit on its item, Save disabled', () => {
+  const editor = opened('mine');
+  const msg = { type: 'refused', code: 'forbidden', itemId: 'i1' };
+  const next = mod.editorEvent(editor, msg).editor;
+  assert.equal(mod.FORBIDDEN_MESSAGE, 'You can no longer edit this note; copy your text');
+  assert.equal(next.notice, mod.FORBIDDEN_MESSAGE);
+  assert.equal(next.gone, true);
+  assert.equal(next.draft, 'mine');
+  assert.deepEqual(mod.finish(next, 's2', T0).send, []);
+  assert.equal(mod.editorEvent(editor, { ...msg, itemId: 'i9' }).editor, editor);
+});
+
+test('losing the right to edit reopens with the forbidden notice; keeping it changes nothing', () => {
+  const editor = opened('mine');
+  const lost = mod.editorRoleChanged(editor, false).editor;
+  assert.equal(lost.notice, mod.FORBIDDEN_MESSAGE);
+  assert.equal(lost.gone, true);
+  assert.equal(mod.editorRoleChanged(editor, true).editor, editor);
+  assert.equal(mod.editorRoleChanged(lost, false).editor, lost);
+  assert.equal(mod.editorRoleChanged(null, false).editor, null);
 });

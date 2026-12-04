@@ -39,9 +39,13 @@ function without(map, key) {
   return rest;
 }
 
-export function initialState(welcome) {
+// clockOffset turns this browser's Date.now() into the server's clock for the timer.
+const boardOf = (board, now) => ({ ...board, clockOffset: board.serverNow - now });
+
+export function initialState(welcome, now = Date.now()) {
   return {
     me: welcome.participantId,
+    board: boardOf(welcome.board, now),
     team: welcome.team,
     revision: welcome.revision,
     items: Object.fromEntries(welcome.items.map((item) => [item.id, item])),
@@ -69,10 +73,10 @@ export function restorable(state) {
 // A restore the server refused as `gone`: that note is purged for good.
 export const forgetDeleted = (state, id) => ({ ...state, deleted: without(state.deleted, id) });
 
-export function canChangeText(state, item) {
-  if (item.authorId === state.me) return true;
-  return state.team.some((member) => member.id === state.me && member.isFacilitator);
-}
+export const isFacilitator = (state) =>
+  state?.team.some((member) => member.id === state.me && member.isFacilitator) === true;
+
+export const canChangeText = (state, item) => item.authorId === state.me || isFacilitator(state);
 
 // Persisted geometry, unless another socket is dragging the item.
 export function displayGeometry(state, itemId) {
@@ -92,7 +96,16 @@ function moveToDeleted(deleted, { item, purged = [] }) {
   return next;
 }
 
+function putItems(state, { items, rev }) {
+  const next = { ...state.items };
+  for (const item of items) next[item.id] = item;
+  return { ...state, items: next, revision: rev ?? state.revision };
+}
+
 const HANDLERS = {
+  board: (s, m) => ({ ...s, board: boardOf(m.board, Date.now()) }),
+  items_moved: putItems,
+  item_updated: putItem,
   item_created: putItem,
   item_edited: putItem,
   item_restored: (s, m) => ({ ...putItem(s, m), deleted: without(s.deleted, m.item.id) }),

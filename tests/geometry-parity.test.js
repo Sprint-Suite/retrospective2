@@ -38,6 +38,7 @@ test('restorable and listDeletedItems agree on same-millisecond and reversed del
   const { server, authorId } = seedDeleted();
   const state = initialState({
     participantId: authorId,
+    board: { serverNow: 0 },
     team: [],
     revision: 0,
     items: [],

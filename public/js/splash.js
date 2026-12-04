@@ -71,7 +71,11 @@ function remember(created, boardName) {
 function showCreated(created) {
   const { boardId } = created;
   $('team-link').value = teamLink(boardId, created.teamSecret);
-  $('facilitator-link').value = facilitatorLink(boardId, created);
+  $('facilitator-link').value = facilitatorLink(
+    boardId,
+    created.facilitatorSecret,
+    created.teamSecret,
+  );
   $('open-board').href = `/b/${boardId}`;
   $('create-panel').hidden = true;
   $('created-panel').hidden = false;

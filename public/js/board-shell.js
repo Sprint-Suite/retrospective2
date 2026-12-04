@@ -17,15 +17,32 @@ import {
 } from './session.js';
 import { MAX_HELLOS, secretCandidate, firstAttempt, helloFor, afterInvalid } from './attempts.js';
 import { renderBanner, renderTeam, renderError, setStatus, showOnly } from './board-view.js';
-import { copyText } from './ui.js';
+import { copyText, showToast } from './ui.js';
 import { createLink } from './model/link.js';
-import { startBoard, boardMessage, boardDisconnected } from './canvas/board-canvas.js';
+import {
+  applyChecked,
+  applySecrets,
+  dropStale,
+  normalise,
+  unchecked,
+  usable,
+} from './model/links.js';
+import {
+  startBoard,
+  boardMessage,
+  boardDisconnected,
+  sendBoard,
+  onBoardState,
+} from './canvas/board-canvas.js';
+import { wireTimer } from './panels/timer.js';
+import { wireFacilitator } from './panels/facilitator.js';
 
 // First statement: secrets leave the address bar before anything can yield.
 const fragment = readAndStripFragment();
 const boardId = location.pathname.split('/').pop();
 
 const RECONNECT_MS = [1000, 2000, 4000, 8000];
+const REVOKED = 'Another facilitator regenerated the facilitator link';
 const state = {
   attempt: null,
   hellos: 0,
@@ -37,7 +54,12 @@ const state = {
   facil: null,
   token: null,
   secret: null,
+  expiresAt: null,
+  // The newest board.linkGen seen, and per check_links ref the exact secrets it carried.
+  linkGen: null,
+  checks: new Map(),
 };
+let controls = null;
 
 function forgetInfoIfOrphaned() {
   if (!loadToken(boardId) && !loadFacil(boardId)) forgetBoardInfo(boardId);
@@ -45,7 +67,7 @@ function forgetInfoIfOrphaned() {
 
 function fail(code) {
   state.failed = true;
-  if (code === 'expired') forgetBoard(boardId);
+  if (code === 'expired' || code === 'removed') forgetBoard(boardId);
   if (code === 'invalid') forgetInfoIfOrphaned();
   renderError(code);
 }
@@ -56,6 +78,46 @@ function clearProven(store) {
     state.token = null;
   }
   if (store === 'facil') clearFacil(boardId);
+}
+
+// Read-modify-write against storage, so a secret another tab replaced is never overwritten
+// with an answer about the old one.
+function updateFacil(change) {
+  const next = change(normalise(loadFacil(boardId)));
+  if (next) {
+    state.facil = { ...next, expiresAt: state.expiresAt };
+    saveFacil(boardId, state.facil);
+  }
+  controls?.refresh();
+}
+
+function dropFacil() {
+  clearFacil(boardId);
+  state.facil = null;
+  state.secret = null;
+  controls?.refresh();
+}
+
+function checkLinks() {
+  const sent = unchecked(state.facil);
+  if (sent) state.checks.set(sendBoard({ type: 'check_links', ...sent }), sent);
+}
+
+function onChecked(msg) {
+  const sent = state.checks.get(msg.ref);
+  if (!sent) return;
+  state.checks.delete(msg.ref);
+  updateFacil((facil) => facil && applyChecked(facil, sent, msg, state.linkGen));
+}
+
+function onBoard(board) {
+  state.linkGen = board.linkGen;
+  updateFacil((facil) => facil && dropStale(facil, board.linkGen));
+}
+
+function onRoleRevoked() {
+  dropFacil();
+  showToast(REVOKED);
 }
 
 // Before the first welcome, an `invalid` is attributed by retrying with fewer credentials.
@@ -70,38 +132,55 @@ function onInvalid() {
   return begin(next);
 }
 
-function remember({ participantToken, board }) {
+// A fragment's secrets are stored on the first welcome only, unverified.
+function remember({ participantToken, board }, first) {
   if (participantToken) {
     state.token = participantToken;
     saveToken(boardId, participantToken);
   }
-  const carried = state.attempt?.secret?.facil;
-  const facil = carried ?? loadFacil(boardId);
-  if (facil) {
-    state.facil = { ...facil, expiresAt: board.expiresAt };
-    saveFacil(boardId, state.facil);
-  }
+  state.expiresAt = board.expiresAt;
+  const carried = first ? state.attempt?.secret?.facil : null;
+  if (carried) saveFacil(boardId, normalise(carried));
+  onBoard(board);
   const createdAt = loadBoardInfo(boardId)?.createdAt ?? Date.now();
   saveBoardInfo(boardId, { name: board.name, expiresAt: board.expiresAt, createdAt });
 }
 
+// Losing the role clears only the facilitator secrets; the token still rejoins.
 function renderTeamPanel(team) {
-  renderTeam(team, state.me);
   const isFacilitator = team.some((p) => p.id === state.me && p.isFacilitator);
-  document.getElementById('facilitator-actions').hidden = !(isFacilitator && state.facil);
+  if (!isFacilitator && loadFacil(boardId)) dropFacil();
+  renderTeam(team, state.me, isFacilitator ? (person) => controls.removePerson(person) : null);
+  return isFacilitator;
 }
 
 function onWelcome(msg) {
+  const first = !state.welcomed;
   state.welcomed = true;
   state.reconnects = 0;
   state.me = msg.participantId;
-  remember(msg);
+  state.checks.clear();
+  remember(msg, first);
   renderBanner(msg.board);
-  renderTeamPanel(msg.team);
+  const isFacilitator = renderTeamPanel(msg.team);
   setStatus('live');
   showOnly('board-view');
   startBoard(msg, link);
+  if (isFacilitator) checkLinks();
 }
+
+const HANDLERS = {
+  welcome: onWelcome,
+  team: (msg) => renderTeamPanel(msg.team),
+  board: (msg) => onBoard(msg.board),
+  secrets: (msg) => updateFacil((facil) => applySecrets(facil, msg)),
+  links_checked: onChecked,
+  error: (msg) => {
+    if (msg.code === 'invalid') onInvalid();
+    else if (msg.code === 'role_revoked') onRoleRevoked();
+    else fail(msg.code);
+  },
+};
 
 function onMessage(event) {
   let msg;
@@ -110,10 +189,7 @@ function onMessage(event) {
   } catch {
     return;
   }
-  if (msg.type === 'welcome') onWelcome(msg);
-  else if (msg.type === 'team') renderTeamPanel(msg.team);
-  else if (msg.type === 'error' && msg.code === 'invalid') onInvalid();
-  else if (msg.type === 'error') fail(msg.code);
+  if (Object.hasOwn(HANDLERS, msg.type)) HANDLERS[msg.type](msg);
   boardMessage(msg);
 }
 
@@ -169,12 +245,27 @@ function wireNameForm() {
   });
 }
 
-function wireFacilitatorActions() {
-  document.getElementById('invite-button').addEventListener('click', () => {
-    copyText(teamLink(boardId, state.facil.teamSecret), 'Team link copied');
-  });
-  document.getElementById('copy-facilitator-button').addEventListener('click', () => {
-    copyText(facilitatorLink(boardId, state.facil), 'Facilitator link copied. Keep it private.');
+function copyInvite() {
+  if (!usable(state.facil).team) return;
+  copyText(teamLink(boardId, state.facil.teamSecret), 'Team link copied');
+}
+
+function copyFacilitator() {
+  const proven = usable(state.facil);
+  if (!proven.facilitator) return;
+  const { facilitatorSecret, teamSecret } = state.facil;
+  const link = facilitatorLink(boardId, facilitatorSecret, proven.team ? teamSecret : null);
+  copyText(link, 'Facilitator link copied. Keep it private.');
+}
+
+function wirePanels() {
+  wireTimer({ send: sendBoard, onBoardState });
+  controls = wireFacilitator({
+    send: sendBoard,
+    onBoardState,
+    links: () => usable(state.facil),
+    copyInvite,
+    copyFacilitator,
   });
 }
 
@@ -197,11 +288,11 @@ function start() {
   if (expired) return halt('expired');
   if (fragment.malformed || !isBoardId(boardId)) return halt('invalid');
   state.token = loadToken(boardId);
-  state.facil = loadFacil(boardId);
+  state.facil = normalise(loadFacil(boardId));
   state.secret = secretCandidate(fragment, state.facil);
   const attempt = firstAttempt(state.token, state.secret);
   if (!attempt) return halt('invalid');
-  wireFacilitatorActions();
+  wirePanels();
   wireNameForm();
   return begin(attempt);
 }

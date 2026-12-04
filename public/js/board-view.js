@@ -18,6 +18,10 @@ const ERRORS = {
     'This board is open in too many tabs',
     'Close one of your other tabs on this board, then reload.',
   ],
+  removed: [
+    'You were removed from this board',
+    'The facilitator removed you. Your notes stay on the board.',
+  ],
   unreachable: [
     "We couldn't reach the board",
     'Check your connection, then reload the page to try again.',
@@ -57,7 +61,15 @@ export function renderBanner(board) {
   document.title = `${board.name} · Sprintretro`;
 }
 
-function member(person, me) {
+function removeButton(person, onRemove) {
+  const button = el('button', 'lp-btn-outline member-remove', 'Remove');
+  button.type = 'button';
+  button.setAttribute('aria-label', `Remove ${person.name}`);
+  button.addEventListener('click', () => onRemove(person));
+  return button;
+}
+
+function member(person, me, onRemove) {
   const item = el('li', person.online ? 'member' : 'member is-offline');
   const dot = el('span', 'member-dot');
   if (HEX.test(person.colour)) dot.style.backgroundColor = person.colour;
@@ -70,6 +82,7 @@ function member(person, me) {
     el('span', 'member-role', person.isFacilitator ? 'Facilitator' : 'Team Member'),
   );
   item.append(dot, text);
+  if (onRemove && person.id !== me) item.append(removeButton(person, onRemove));
   if (!person.online) item.title = 'Offline';
   return item;
 }
@@ -80,8 +93,9 @@ export const teamOrder = (team) => [
   ...team.filter((p) => !p.online),
 ];
 
-export function renderTeam(team, me) {
-  $('team-list').replaceChildren(...teamOrder(team).map((p) => member(p, me)));
+// onRemove(person), when given, puts Remove on every row but mine.
+export function renderTeam(team, me, onRemove = null) {
+  $('team-list').replaceChildren(...teamOrder(team).map((p) => member(p, me, onRemove)));
   const online = team.filter((p) => p.online).length;
   $('team-count').textContent = `${online} online`;
 }

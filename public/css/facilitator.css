@@ -1,0 +1,144 @@
+/* Banner timer, facilitator controls, Team Remove and the confirm dialog. */
+.shell .fc-bar {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.shell .fc-timer,
+.shell .fc-timer-controls,
+.shell .fc-timer-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shell .fc-clock-icon {
+  font-size: 18px;
+}
+.shell .fc-time {
+  min-width: 4.5ch;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--lp-deep);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.shell .fc-time--button {
+  border: 1.5px dashed var(--lp-border);
+  background: transparent;
+  cursor: pointer;
+}
+.shell .fc-time--button:hover:not(:disabled) {
+  border-color: var(--lp-accent);
+  background: var(--lp-wash);
+}
+.shell .fc-timer.is-done .fc-time {
+  background: var(--lp-wash);
+  color: var(--lp-error);
+  animation: fc-flash 1s steps(2, jump-none) infinite;
+}
+@keyframes fc-flash {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .fc-timer.is-done .fc-time {
+    animation: none;
+    outline: 2px solid var(--lp-error);
+  }
+}
+.ins .fc-icon {
+  min-width: 44px;
+  padding: 0 10px;
+}
+.ins .lp-btn-outline:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.shell .fc-timer-form input {
+  width: 6ch;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1.5px solid var(--lp-input-border);
+  border-radius: 10px;
+  background: var(--lp-input-bg);
+  font: inherit;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.shell .fc-error {
+  color: var(--lp-error);
+  font-size: 13px;
+  font-weight: 600;
+}
+.shell .fc-more {
+  position: relative;
+}
+.shell .fc-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 240px;
+  padding: 6px;
+  border: 1px solid var(--lp-border);
+  border-radius: 12px;
+  background: var(--lp-surface);
+  box-shadow: 0 12px 32px rgb(18 52 58 / 0.16);
+}
+.shell .fc-menu button {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lp-deep);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.shell .fc-menu button:hover,
+.shell .fc-menu button:focus-visible {
+  background: var(--lp-wash);
+}
+.ins .member-remove {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.ins dialog.fc-dialog {
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--lp-border);
+  border-radius: 18px;
+  background: var(--lp-surface);
+  color: var(--lp-body);
+  box-shadow: 0 30px 70px -40px rgb(18 52 58 / 0.8);
+}
+.ins dialog.fc-dialog::backdrop {
+  background: rgb(18 52 58 / 0.35);
+}
+.ins .fc-dialog__title {
+  color: var(--lp-deep);
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.ins .fc-dialog__body {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.ins .fc-dialog__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.ins .fc-dialog__foot .lp-btn-primary {
+  width: auto;
+  min-height: 44px;
+}

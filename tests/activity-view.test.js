@@ -28,6 +28,7 @@ const entry = (kind, extra = {}) => ({
 function stateWith({ deleted, facilitator = false, activity = [] }) {
   return boardState.initialState({
     participantId: ME,
+    board: { serverNow: 0 },
     team: [{ id: ME, name: 'Me', colour: '#111111', isFacilitator: facilitator, online: true }],
     revision: 1,
     items: [],
