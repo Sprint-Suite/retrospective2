@@ -35,7 +35,8 @@ function placeOver(root, view, at) {
 }
 
 class OwnerEditor {
-  // deps: container, getState(), view(), shownAt(id), send(msg), newRef().
+  // deps: container, getState(), view(), shownAt(id), send(msg); send adds the ref and
+  // shows any refusal.
   constructor(deps) {
     this.deps = deps;
     this.itemId = null;
@@ -70,7 +71,7 @@ class OwnerEditor {
 
   save() {
     const owner = this.dom.input.value.trim().slice(0, MAX_OWNER);
-    this.deps.send({ type: 'set_owner', itemId: this.itemId, owner, ref: this.deps.newRef() });
+    this.deps.send({ type: 'set_owner', itemId: this.itemId, owner });
     this.close();
   }
 

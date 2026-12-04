@@ -26,6 +26,7 @@ class ActionControls {
     this.pending = new Set();
     this.owner = createOwnerEditor({
       ...deps,
+      send: (msg) => this.send(msg),
       view: () => deps.stage.getView(),
       shownAt: (id) => deps.notes.shownAt(id),
     });
