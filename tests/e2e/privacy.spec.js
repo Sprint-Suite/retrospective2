@@ -12,6 +12,8 @@ test('the splash Privacy link opens a popup with the page text and the contact a
   await expect(dialog.getByRole('heading', { name: 'Privacy', level: 2 })).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Your rights' })).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'david@sprintsuite.uk' })).toBeVisible();
+  await expect(dialog.getByText('Your boards list')).toBeVisible();
+  await expect(dialog.getByText('Timer mute setting')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
 });

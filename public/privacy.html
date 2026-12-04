@@ -24,9 +24,9 @@
       <p>
         Sprintretro stores a board only while your team needs it. The board name, the names people
         join with, the notes, the actions and the activity log are kept on the server's disk to run
-        the board. They are deleted 14 days after the board is created (24 hours if nothing was ever
-        added), or at once when a facilitator uses Delete board. Your browser keeps a private token
-        for each board so you can return to it.
+        the board. They are removed from the app 14 days after the board is created (24 hours if
+        nothing was ever added), or at once when a facilitator uses Delete board. Your browser keeps
+        a private token for each board so you can return to it.
       </p>
       <p class="legal-meta">Last updated 4 December 2026.</p>
 
@@ -42,9 +42,10 @@
         <li>
           <strong>Board data.</strong> The board name, the names people join with, the notes, the
           actions and the activity log, so the retro works. Stored on the server's disk only to run
-          the board. Deleted 14 days after creation (24 hours if nothing was ever added) or at once
-          by Delete board. Expired boards are removed from the app within 15 minutes while the
-          server runs, or when it next starts. Board data is never copied into backups.
+          the board. Removed from the app 14 days after creation (24 hours if nothing was ever
+          added) or at once by Delete board. Expired boards are removed from the app within 15
+          minutes while the server runs, or when it next starts. Board data is not included in our
+          backups.
         </li>
         <li>
           <strong>Your IP address.</strong> Used in memory to limit how many boards one address can
@@ -83,6 +84,14 @@
           expires.
         </li>
         <li>
+          <strong>Your boards list</strong> (local storage). The name, creation time and expiry of
+          each board you have joined, so the start page can list them. Kept until the board expires.
+        </li>
+        <li>
+          <strong>Timer mute setting</strong> (local storage). Whether you silenced the timer chime.
+          Kept until you clear your browser's site data.
+        </li>
+        <li>
           <strong>Cloudflare Turnstile</strong> (the "Start a board" form). Checks you're human to
           block bots, and may set its own security cookies and read signals from your browser.
         </li>
@@ -104,8 +113,8 @@
       <h2>Your rights</h2>
       <p>
         You can ask to see, correct or delete data about you, or object to how it is used. A
-        facilitator can delete a whole board at any time with Delete board, and boards delete
-        themselves after 14 days. Email the address above. If you are unhappy with the answer, you
+        facilitator can delete a whole board at any time with Delete board, and boards are removed
+        from the app after 14 days. Email the address above. If you are unhappy with the answer, you
         can complain to the Information Commissioner's Office at
         <a href="https://ico.org.uk/make-a-complaint/">ico.org.uk</a>.
       </p>
