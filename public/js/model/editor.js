@@ -82,6 +82,9 @@ export function finish(editor, ref, now) {
   };
 }
 
+// Discarding during a save could lose the draft if the save is then refused.
+export const canDiscard = (editor) => editor.phase !== 'saving';
+
 // Closes without saving: for a draft the user has copied after a conflict.
 export function discard(editor) {
   const send = mayHoldLease(editor) ? [{ type: 'edit_end', itemId: editor.itemId }] : [];
@@ -93,13 +96,19 @@ function ours(editor, msg) {
   return msg.ref !== undefined && (msg.ref === editor.pending?.ref || msg.ref === editor.leaseRef);
 }
 
+// A lease refusal during a save only informs: the save's own reply decides.
+function refused(editor, msg) {
+  const notice = REFUSAL_MESSAGES[msg.code] ?? `Refused: ${msg.code}`;
+  if (editor.phase === 'saving' && msg.ref !== editor.pending.ref) return { ...editor, notice };
+  return reopened(editor, notice, editor.gone || msg.code === 'gone');
+}
+
 export function editorEvent(editor, msg) {
   if (editor === null || !ours(editor, msg)) return unchanged(editor);
   if (msg.type === 'item_deleted') return unchanged(reopened(editor, DELETED_MESSAGE, true));
   if (msg.type === 'item_edited' && msg.ref === editor.pending?.ref) return unchanged(null);
   if (msg.type !== 'refused') return unchanged(editor);
-  const notice = REFUSAL_MESSAGES[msg.code] ?? `Refused: ${msg.code}`;
-  return unchanged(reopened(editor, notice, editor.gone || msg.code === 'gone'));
+  return unchanged(refused(editor, msg));
 }
 
 export function editorTick(editor, now) {

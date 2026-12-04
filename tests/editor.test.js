@@ -256,3 +256,35 @@ test('editorKey: Ctrl+Enter and Esc finish, never mid-composition', () => {
     }
   }
 });
+
+// The lease request w1 is refused while the save s2 is in flight: the save's reply decides.
+function heldWhileSaving() {
+  const back = mod.editorWelcomed(offline('mine and more'), ITEM, 'w1').editor;
+  const saved = mod.finish(back, 's2', T0).editor;
+  const held = mod.editorEvent(saved, refusal('being_edited', 'w1')).editor;
+  assert.equal(held.notice, mod.HELD_MESSAGE);
+  assert.equal(held.phase, 'saving');
+  assert.deepEqual(held.pending, { ref: 's2', draft: 'mine and more' });
+  assert.equal(held.savingSince, T0);
+  assert.equal(mod.typed(held, 'x'), held);
+  assert.deepEqual(mod.finish(held, 's3', T0 + 1).send, []);
+  return held;
+}
+
+test('a lease refusal during a save then that save landing closes the editor', () => {
+  assert.equal(mod.editorEvent(heldWhileSaving(), savedAck('mine and more', 's2')).editor, null);
+});
+
+test('a lease refusal during a save then that save refused stale keeps the draft', () => {
+  const { editor } = mod.editorEvent(heldWhileSaving(), refusal('stale', 's2'));
+  assert.equal(editor.phase, 'open');
+  assert.equal(editor.notice, mod.STALE_MESSAGE);
+  assert.equal(editor.draft, 'mine and more');
+  assert.equal(editor.pending, null);
+});
+
+test('Discard is offered except while a save is in flight', () => {
+  assert.equal(mod.canDiscard(opened('mine')), true);
+  assert.equal(mod.canDiscard(saving()), false);
+  assert.equal(mod.canDiscard(mod.editorDisconnected(saving())), true);
+});

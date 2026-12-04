@@ -1,6 +1,7 @@
 // The note editor: an HTML textarea laid exactly over the painted note text. Editor rules
 // live in model/editor.js; this file only moves them to and from the DOM.
 import {
+  canDiscard,
   discard,
   editorDisconnected,
   editorEvent,
@@ -125,6 +126,7 @@ export class EditorOverlay {
     dom.area.readOnly = editor.phase === 'saving';
     dom.text.textContent = editor.notice ?? '';
     dom.notice.hidden = editor.notice === null;
+    dom.close.hidden = !canDiscard(editor);
     this.place();
     this.startTimer();
   }
