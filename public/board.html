@@ -86,57 +86,92 @@
             <h1 id="board-title" tabindex="-1"></h1>
             <p id="board-expiry" class="sh-sub"></p>
           </div>
-          <div id="facilitator-actions" class="sh-actions" hidden>
-            <span id="links-unsupported" class="fc-note" hidden>
-              Sharing links needs a newer browser.
-            </span>
-            <button id="invite-button" class="lp-btn-outline" type="button" hidden>Invite</button>
-            <button id="share-button" class="lp-btn-outline" type="button" hidden>
-              Share new link
-            </button>
-            <div class="fc-more">
-              <button
-                id="board-options-button"
-                class="lp-btn-outline fc-icon"
-                type="button"
-                aria-label="Board options"
-                title="Board options"
-                data-tip="Board options"
-                aria-haspopup="menu"
-                aria-expanded="false"
-                aria-controls="board-options-menu"
-              >
-                ⋯
+          <div class="sh-actions">
+            <div id="facilitator-actions" class="sh-actions" hidden>
+              <span id="links-unsupported" class="fc-note" hidden>
+                Sharing links needs a newer browser.
+              </span>
+              <button id="invite-button" class="lp-btn-outline" type="button" hidden>Invite</button>
+              <button id="share-button" class="lp-btn-outline" type="button" hidden>
+                Share new link
               </button>
-              <div id="board-options-menu" class="fc-menu" role="menu" hidden>
-                <button type="button" role="menuitem" data-format="csv">Download CSV</button>
-                <button type="button" role="menuitem" data-format="activity_csv">
-                  Download activity CSV
+              <div class="fc-more">
+                <button
+                  id="board-options-button"
+                  class="lp-btn-outline fc-icon"
+                  type="button"
+                  aria-label="Board options"
+                  title="Board options"
+                  data-tip="Board options"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="board-options-menu"
+                >
+                  ⋯
                 </button>
-                <button type="button" role="menuitem" data-format="json">Download JSON</button>
-                <button id="confluence-button" type="button" role="menuitem">
-                  Copy for Confluence
-                </button>
-                <hr role="separator" />
-                <button id="lock-button" type="button" role="menuitem">Lock board</button>
-                <button id="issue-link-button" type="button" role="menuitem" hidden>
-                  Issue new team link
-                </button>
-                <button id="copy-facilitator-button" type="button" role="menuitem" hidden>
-                  Copy facilitator link
-                </button>
-                <button id="regenerate-button" type="button" role="menuitem">
-                  Regenerate facilitator link
-                </button>
-                <hr role="separator" />
-                <button id="delete-board-button" type="button" role="menuitem">
-                  Delete board…
-                </button>
+                <div id="board-options-menu" class="fc-menu" role="menu" hidden>
+                  <button type="button" role="menuitem" data-format="csv">Download CSV</button>
+                  <button type="button" role="menuitem" data-format="activity_csv">
+                    Download activity CSV
+                  </button>
+                  <button type="button" role="menuitem" data-format="json">Download JSON</button>
+                  <button id="confluence-button" type="button" role="menuitem">
+                    Copy for Confluence
+                  </button>
+                  <hr role="separator" />
+                  <button id="lock-button" type="button" role="menuitem">Lock board</button>
+                  <button id="issue-link-button" type="button" role="menuitem" hidden>
+                    Issue new team link
+                  </button>
+                  <button id="copy-facilitator-button" type="button" role="menuitem" hidden>
+                    Copy facilitator link
+                  </button>
+                  <button id="regenerate-button" type="button" role="menuitem">
+                    Regenerate facilitator link
+                  </button>
+                  <hr role="separator" />
+                  <button id="delete-board-button" type="button" role="menuitem">
+                    Delete board…
+                  </button>
+                </div>
               </div>
             </div>
+            <button
+              id="team-open"
+              class="lp-btn-outline"
+              type="button"
+              aria-expanded="false"
+              aria-controls="team-panel"
+              hidden
+            >
+              Team
+            </button>
           </div>
         </section>
         <div class="sh-grid">
+          <aside id="team-panel" class="sh-team" aria-labelledby="team-title">
+            <div class="sh-team__head">
+              <h2 id="team-title" tabindex="-1">Team</h2>
+              <span id="team-count" class="sh-count"></span>
+              <button
+                id="team-toggle"
+                class="lp-btn-outline fc-icon sh-team__toggle"
+                type="button"
+                aria-label="Hide team panel"
+                title="Hide team panel"
+                data-tip="Hide team panel"
+                aria-expanded="true"
+                aria-controls="team-panel"
+              >
+                <span aria-hidden="true"></span>
+              </button>
+            </div>
+            <ul id="team-list" class="sh-team__list"></ul>
+            <div id="team-menu" class="fc-menu sh-team__menu" role="menu" hidden>
+              <button id="team-remove" type="button" role="menuitem">Remove</button>
+            </div>
+            <details id="activity-panel" class="act" open></details>
+          </aside>
           <div class="sh-work">
             <div class="sh-toolbar">
               <div class="sh-toolbar__add">
@@ -256,14 +291,6 @@
               <button id="zoom-fit" class="lp-btn-outline" type="button">Fit to board</button>
             </div>
           </div>
-          <aside class="sh-team" aria-labelledby="team-title">
-            <div class="sh-team__head">
-              <h2 id="team-title">Team</h2>
-              <span id="team-count" class="sh-count"></span>
-            </div>
-            <ul id="team-list" class="sh-team__list"></ul>
-            <details id="activity-panel" class="act" open></details>
-          </aside>
         </div>
       </div>
     </main>

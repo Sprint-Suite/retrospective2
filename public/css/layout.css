@@ -121,3 +121,83 @@
 .ins [data-tip][aria-expanded='true']::after {
   content: none;
 }
+
+/* Team panel: beside the board from 1280 px (team-panel.js), a drawer below that. */
+.shell .sh-grid {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+.shell .sh-grid.is-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell .sh-grid > .sh-work {
+  grid-row: 1;
+  grid-column: 1;
+}
+.shell .sh-team {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+}
+.shell .sh-team__head {
+  align-items: center;
+  gap: 8px;
+}
+.ins.shell .sh-team h2 {
+  margin-right: auto;
+}
+.ins .sh-team__toggle {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: var(--lp-border);
+  font-size: 20px;
+}
+.shell .sh-team.is-drawer {
+  position: fixed;
+  top: var(--drawer-top, 0);
+  right: 0;
+  z-index: 30;
+  width: min(360px, 100vw);
+  max-height: calc(100vh - var(--drawer-top, 0px));
+  max-height: calc(100dvh - var(--drawer-top, 0px));
+  overflow-y: auto;
+  padding-top: 0;
+  border-radius: 18px 0 0 18px;
+  box-shadow: 0 24px 60px rgb(18 52 58 / 0.24);
+}
+.shell .sh-team.is-drawer .sh-team__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 18px;
+  padding-bottom: 8px;
+  background: var(--lp-surface);
+}
+@media (max-width: 767px) {
+  .shell .sh-team.is-drawer {
+    left: 0;
+    width: auto;
+    border-radius: 0;
+  }
+}
+
+/* Participant rows: Offline in words, and the ⋯ trigger for the one shared menu. */
+.ins .member-more {
+  min-width: 36px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0;
+  border-color: var(--lp-border);
+}
+.shell .sh-team__menu {
+  min-width: 160px;
+}
+.shell .member.is-offline .member-role {
+  color: var(--lp-body);
+}
+
+/* A filling translate animation would make the board the drawer's containing block, so the
+   rise animation stops applying once it ends. */
+.shell .sh-board {
+  animation-fill-mode: backwards;
+}

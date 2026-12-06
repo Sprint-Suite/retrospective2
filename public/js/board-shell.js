@@ -43,6 +43,8 @@ import { wireTimer } from './panels/timer.js';
 import { wireFacilitator } from './panels/facilitator.js';
 import { wireExport } from './panels/export.js';
 import { wireBoardOptions } from './panels/board-options.js';
+import { wireTeamMenu } from './panels/team-menu.js';
+import { wireTeamPanel } from './panels/team-panel.js';
 
 // First statement: secrets leave the address bar before anything can yield.
 const fragment = readAndStripFragment();
@@ -66,8 +68,10 @@ const state = {
   // tab has had from the server (board, secrets, links_checked or stale).
   checks: new Map(),
   boardGen: null,
+  team: [],
 };
 let controls = null;
+let teamUi = null;
 
 function forgetInfoIfOrphaned() {
   if (!loadToken(boardId) && !loadFacil(boardId)) forgetBoardInfo(boardId);
@@ -199,7 +203,8 @@ function renderTeamPanel(team) {
   const isFacilitator = facilitatorIn(team, state.me);
   const holding = facilStore?.allowed() || hasSecrets(loadFacil(boardId));
   if (!isFacilitator && holding) dropFacil();
-  renderTeam(team, state.me, isFacilitator ? (person) => controls.removePerson(person) : null);
+  state.team = team;
+  teamUi.menu.rebuild(() => teamUi.panel.refresh(renderTeam(team, state.me, isFacilitator)));
   return isFacilitator;
 }
 
@@ -320,8 +325,20 @@ function copyFacilitator(failed) {
   return copyText(link, 'Facilitator link copied. Keep it private.', failed);
 }
 
+// Remove confirms in facilitator.js; focus then returns to the person's row.
+function removePerson(id) {
+  const person = state.team.find((p) => p.id === id);
+  if (person) controls.removePerson(person).then(() => teamUi.menu.focusPerson(id));
+}
+
+function wireTeam() {
+  const menu = wireTeamMenu({ onRemove: removePerson });
+  teamUi = { menu, panel: wireTeamPanel({ onHide: menu.close }) };
+}
+
 function wirePanels() {
   wireTimer({ send: sendBoard, onBoardState });
+  wireTeam();
   const options = wireBoardOptions();
   wireExport({ send: sendBoard, onBoardState, options });
   controls = wireFacilitator({

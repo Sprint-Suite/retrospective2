@@ -3,7 +3,8 @@ import { menuTarget } from '../model/menu-keys.js';
 const itemsOf = (menu) =>
   [...menu.querySelectorAll('[role="menuitem"]')].filter((item) => !item.hidden && !item.disabled);
 
-function moveFocus(menu, event) {
+// Moves focus between the menu's items for a menu key; other keys pass through.
+export function moveFocus(menu, event) {
   const items = itemsOf(menu);
   const target = menuTarget(event.key, items.indexOf(document.activeElement), items.length);
   if (target === null) return;

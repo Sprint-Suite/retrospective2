@@ -5,6 +5,7 @@ const {
   joinAs,
   facilitatorBoard,
   menuItem,
+  teamMember,
 } = require('./helpers/boards');
 const { joinByLink } = require('./helpers/wsClient');
 
@@ -153,7 +154,7 @@ test('the only lp-btn-primary visible on the board view is Add note', async ({ p
   await expect(primary).toHaveText('+ Add note');
 });
 
-test('a member at 390 px reaches Add note, the clock and the bell, and no facilitator control', async ({
+test('a member at 390 px reaches Add note, the clock, the bell and Team, and no facilitator control', async ({
   page,
   browser,
   baseURL,
@@ -166,11 +167,187 @@ test('a member at 390 px reaches Add note, the clock and the bell, and no facili
     ben.getByRole('button', { name: 'Add note' }),
     ben.getByRole('timer'),
     ben.getByRole('button', { name: 'Mute the timer chime' }),
+    ben.getByRole('button', { name: 'Team · 2 online' }),
   ]) {
     await expect(control).toBeInViewport({ ratio: 1 });
   }
   for (const name of ['Start timer', 'Tidy board', 'Board options', 'Invite']) {
     await expect(ben.getByRole('button', { name })).toBeHidden();
   }
+  await ben.getByRole('button', { name: 'Team · 2 online' }).click();
+  await expect(teamMember(ben, 'Ann')).toBeInViewport();
+  await expect(ben.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
   expect(await ben.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+const teamOpen = (page) => page.getByRole('button', { name: /^Team · / });
+const stageWidth = async (page) => (await page.locator('#board-stage').boundingBox()).width;
+
+test('at 1440 px Hide team panel collapses the panel, the board widens, and Team brings it back', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await facilitatorBoard(page, baseURL, 'Collapse');
+  const panel = page.locator('#team-panel');
+  await expect(panel).toBeVisible();
+  await expect(teamOpen(page)).toBeHidden();
+  const narrow = await stageWidth(page);
+
+  const hide = page.getByRole('button', { name: 'Hide team panel' });
+  await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  await hide.click();
+  await expect(panel).toBeHidden();
+  await expect(teamOpen(page)).toBeFocused();
+  await expect(teamOpen(page)).toHaveText('Team · 1 online');
+  await expect(teamOpen(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(() => stageWidth(page)).toBeGreaterThan(narrow + 200);
+
+  await teamOpen(page).click();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#team-title')).toBeFocused();
+  await expect(teamOpen(page)).toBeHidden();
+});
+
+test('at 1024 px the Team drawer opens from Team, Escape closes it and focus returns to Team', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await facilitatorBoard(page, baseURL, 'Drawer');
+  const panel = page.locator('#team-panel');
+  const team = teamOpen(page);
+  await expect(panel).toBeHidden();
+  await expect(team).toHaveAttribute('aria-expanded', 'false');
+
+  await team.click();
+  await expect(panel).toBeVisible();
+  await expect(team).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#team-title')).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(team).toBeFocused();
+
+  await team.click();
+  await page.getByRole('button', { name: 'Close team panel' }).click();
+  await expect(panel).toBeHidden();
+  await expect(team).toBeFocused();
+});
+
+test('at 390×640 the drawer scrolls and its close button stays visible', async ({
+  page,
+  baseURL,
+}) => {
+  const links = await facilitatorBoard(page, baseURL, 'Long team');
+  const clients = [];
+  for (let i = 1; i <= 12; i += 1) clients.push(await joinByLink(links.teamLink, `Person ${i}`));
+  await page.setViewportSize({ width: 390, height: 640 });
+  await expect(teamOpen(page)).toHaveText('Team · 13 online');
+  await teamOpen(page).click();
+
+  const panel = page.locator('#team-panel');
+  expect(await panel.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+  await panel.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  await expect(page.getByText('Deleted notes (0)')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Close team panel' })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  clients.forEach((client) => client.close());
+});
+
+test('crossing 1280 px resets the panel and keeps focus visible', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await facilitatorBoard(page, baseURL, 'Breakpoint');
+  const panel = page.locator('#team-panel');
+  await teamOpen(page).click();
+  await expect(page.locator('#team-title')).toBeFocused();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(panel).toBeVisible();
+  await expect(teamOpen(page)).toBeHidden();
+  await expect(page.locator('#team-title')).toBeFocused();
+
+  await page.getByRole('button', { name: 'Hide team panel' }).focus();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(panel).toBeHidden();
+  await expect(teamOpen(page)).toBeFocused();
+  await expect(teamOpen(page)).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Remove is in the participant ⋯ menu and still confirms', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const links = await facilitatorBoard(page, baseURL, 'Participant menu');
+  await joinAs(browser, baseURL, links.teamLink, 'Ben');
+  await expect(page.getByRole('button', { name: 'Actions for Ann' })).toHaveCount(0);
+  const trigger = page.getByRole('button', { name: 'Actions for Ben' });
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const remove = page.getByRole('menuitem', { name: 'Remove Ben' });
+  await expect(remove).toBeFocused();
+  await expect(remove).toHaveText('Remove');
+  await page.keyboard.press('Escape');
+  await expect(remove).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator('#team-panel')).toBeVisible();
+
+  await trigger.click();
+  await remove.click();
+  await expect(page.getByRole('dialog')).toContainText('Remove Ben?');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(trigger).toBeFocused();
+  await expect(teamMember(page, 'Ben')).toBeVisible();
+});
+
+test('a join while the participant menu is open closes it and returns focus to the same trigger', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const links = await facilitatorBoard(page, baseURL, 'Join during menu');
+  await joinAs(browser, baseURL, links.teamLink, 'Ben');
+  await page.getByRole('button', { name: 'Actions for Ben' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Remove Ben' })).toBeFocused();
+
+  const cy = await joinByLink(links.teamLink, 'Cy');
+  await expect(teamMember(page, 'Cy')).toBeVisible();
+  await expect(page.locator('#team-menu')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Actions for Ben' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Actions for Ben' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  cy.close();
+});
+
+test('a facilitator demoted with a participant menu open loses it and focus goes to Team', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const links = await facilitatorBoard(page, baseURL, 'Menu demoted');
+  const sam = await joinAs(browser, baseURL, links.facilitatorLink, 'Sam');
+  await sam.getByRole('button', { name: 'Actions for Ann' }).click();
+  await expect(sam.getByRole('menuitem', { name: 'Remove Ann' })).toBeFocused();
+
+  await (await menuItem(page, 'Regenerate facilitator link')).click();
+  await confirmIn(page, 'Regenerate');
+
+  await expect(teamMember(sam, 'Sam')).toContainText('Team Member');
+  await expect(sam.locator('#team-menu')).toBeHidden();
+  await expect(sam.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
+  await expect(sam.locator('#team-title')).toBeFocused();
+});
+
+test('an offline member reads Offline', async ({ page, baseURL }) => {
+  const links = await facilitatorBoard(page, baseURL, 'Offline text');
+  const cat = await joinByLink(links.teamLink, 'Cat');
+  await expect(teamMember(page, 'Cat')).toContainText('Team Member');
+  cat.close();
+  await expect(teamMember(page, 'Cat')).toContainText('Team Member · Offline');
+  await expect(teamMember(page, 'Ann')).not.toContainText('Offline');
 });

@@ -6,6 +6,7 @@ const {
   facilitatorBoard,
   confirmIn,
   lockBoard,
+  removeMember,
   shareNewLink,
 } = require('./helpers/boards');
 const { probe, dragTo, select, closeEditor, toClient } = require('./helpers/canvas');
@@ -114,7 +115,7 @@ test('a whole retro: notes, timer, tidy, action with owner, lock, remove, fresh 
   await tidyAndAct(page, ben);
 
   await lockBoard(page);
-  await page.getByRole('button', { name: 'Remove Cat' }).click();
+  await removeMember(page, 'Cat');
   await confirmIn(page, 'Remove');
   await expect(
     cat.getByRole('heading', { name: 'You were removed from this board' }),

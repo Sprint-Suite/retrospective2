@@ -9,6 +9,7 @@ const {
   clipboard,
   confirmIn,
   menuItem,
+  removeMember,
   lockBoard,
   shareNewLink,
   stored,
@@ -241,7 +242,7 @@ test('never a dead link: a facilitator away while another is removed returns wit
   const context = cat.context();
   await cat.close();
 
-  await page.getByRole('button', { name: 'Remove Bo' }).click();
+  await removeMember(page, 'Bo');
   await confirmIn(page, 'Remove');
   await expect(teamMember(page, 'Bo')).toHaveCount(0);
 

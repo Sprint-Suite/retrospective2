@@ -7,6 +7,7 @@ const {
   clipboard,
   confirmIn,
   menuItem,
+  removeMember,
 } = require('./helpers/boards');
 const { joinByLink } = require('./helpers/wsClient');
 
@@ -27,12 +28,12 @@ test('a member sees the clock but no timer controls, Tidy or Remove', async ({
   await expect(ben.locator('#timer-display')).toHaveText('05:00');
   await expect(ben.getByRole('button', { name: 'Start timer' })).toBeHidden();
   await expect(ben.getByRole('button', { name: 'Tidy board' })).toBeHidden();
-  await expect(ben.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+  await expect(ben.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
 
   await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tidy board' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove Ben' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove Ann' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Actions for Ben' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Actions for Ann' })).toHaveCount(0);
 });
 
 test('the facilitator starts the timer and another browser shows the same time', async ({
@@ -132,7 +133,7 @@ test('Remove closes the other browser onto the removed screen', async ({
   const links = await facilitatorBoard(page, baseURL, 'Remove');
   const ben = await joinAs(browser, baseURL, links.teamLink, 'Ben');
 
-  await page.getByRole('button', { name: 'Remove Ben' }).click();
+  await removeMember(page, 'Ben');
   await expect(page.getByRole('dialog')).toContainText('Remove Ben?');
   await expect(page.getByRole('dialog')).toContainText(
     'Ben is disconnected and their link stops working. Their notes stay. ' +

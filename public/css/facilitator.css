@@ -122,12 +122,6 @@
 .shell .fc-menu button:focus-visible {
   background: var(--lp-wash);
 }
-.ins .member-remove {
-  min-height: 32px;
-  margin-left: auto;
-  padding: 0 10px;
-  font-size: 13px;
-}
 .ins dialog.fc-dialog {
   margin: auto;
   width: min(440px, calc(100vw - 32px));
