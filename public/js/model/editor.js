@@ -2,12 +2,18 @@
 // pending, notice, savingSince, gone }: phase is 'open', 'saving' or 'offline'; leaseRef is
 // the ref of the latest edit_start; pending is { ref, draft } for the one unanswered save.
 // No function here ever discards the draft except a deliberate close or discard.
+// A new note starts as a local draft: itemId null, create { kind, geometry }, never any lease
+// message; it reaches the server only as one `create` carrying its text.
 export const STALE_MESSAGE = 'This note changed; copy your text';
 export const HELD_MESSAGE = 'Someone else is editing this note; copy your text';
 export const DELETED_MESSAGE = 'This note was deleted; copy your text';
 export const OFFLINE_MESSAGE = 'Reconnecting… your text is kept.';
 export const BUSY_MESSAGE = 'Save or cancel your current note first';
 export const FORBIDDEN_MESSAGE = 'You can no longer edit this note; copy your text';
+export const FULL_MESSAGE = 'This board is full (300 notes)';
+export const AMBIGUOUS_MESSAGE =
+  'You were disconnected while adding this. Check the board before saving again.';
+export const CREATE_FAILED_MESSAGE = 'The note could not be added; copy your text';
 
 // A save with no reply this long means the link is broken.
 const SAVE_TIMEOUT_MS = 10000;
@@ -39,6 +45,23 @@ export function openEditor(item, ref) {
   };
 }
 
+export function openDraft({ kind, geometry }) {
+  return {
+    itemId: null,
+    draft: '',
+    opened: '',
+    phase: 'open',
+    create: { kind, geometry },
+    ambiguous: false,
+    pending: null,
+    notice: null,
+    savingSince: null,
+    gone: false,
+  };
+}
+
+export const isDraft = (editor) => editor !== null && editor.create !== undefined;
+
 export const isDirty = (editor) => editor.draft !== editor.opened;
 
 // Text not yet known to be saved: a dirty draft, or a save with no reply even if the
@@ -56,7 +79,7 @@ const reopened = (editor, notice, gone = editor.gone) => ({
 });
 
 // Whether the server may still hold this editor's lease.
-const mayHoldLease = (editor) => editor.phase !== 'offline' && !editor.gone;
+const mayHoldLease = (editor) => !isDraft(editor) && editor.phase !== 'offline' && !editor.gone;
 
 // What opening `item` does. An unsaved editor is never replaced: the same note is kept as
 // it is, another note is refused. A clean one is swapped for the item at its latest version.
@@ -78,9 +101,38 @@ export function editorOpening(editor, item, ref) {
 export const typed = (editor, text) =>
   editor.phase === 'saving' ? editor : { ...editor, draft: text };
 
+// Sends the draft as one create. Blank text just closes it.
+function sendDraft(editor, ref, now) {
+  const { kind, geometry } = editor.create;
+  if (editor.draft.trim() === '') return { editor: null, send: [] };
+  return {
+    editor: {
+      ...editor,
+      phase: 'saving',
+      pending: { ref, draft: editor.draft },
+      savingSince: now,
+      notice: null,
+      ambiguous: false,
+    },
+    send: [{ type: 'create', kind, ...geometry, text: editor.draft, ref }],
+  };
+}
+
+// Blur or Esc on a draft. Only Save or Ctrl+Enter resolves an ambiguous one.
+const finishDraft = (editor, ref, now) =>
+  editor.phase !== 'open' || editor.ambiguous ? unchanged(editor) : sendDraft(editor, ref, now);
+
+// The explicit Save button and Ctrl+Enter: the user has seen the warning, if any.
+export function saveDraft(editor, ref, now) {
+  return editor.phase === 'open' ? sendDraft(editor, ref, now) : unchanged(editor);
+}
+
+export const cancelDraft = () => ({ editor: null, send: [] });
+
 // Blur, Ctrl+Enter or Esc. Offline, gone or already saving: nothing is sent.
 export function finish(editor, ref, now) {
   if (editor === null) return unchanged(null);
+  if (isDraft(editor)) return finishDraft(editor, ref, now);
   if (editor.phase !== 'open' || editor.gone) return unchanged(editor);
   if (!isDirty(editor))
     return { editor: null, send: [{ type: 'edit_end', itemId: editor.itemId, ref }] };
@@ -119,11 +171,21 @@ function refused(editor, msg) {
 // After a team update: an editor on a note this person may no longer change ends as if
 // refused `forbidden`.
 export function editorRoleChanged(editor, allowed) {
-  if (editor === null || allowed || editor.gone) return unchanged(editor);
+  if (editor === null || allowed || editor.gone || isDraft(editor)) return unchanged(editor);
   return unchanged(reopened(editor, FORBIDDEN_MESSAGE, true));
 }
 
+// The reply to a draft's create: the note arriving ends the draft; a refusal reopens it.
+function draftEvent(editor, msg) {
+  if (msg.ref === undefined || msg.ref !== editor.pending?.ref) return unchanged(editor);
+  if (msg.type === 'item_created') return unchanged(null);
+  if (msg.type !== 'refused') return unchanged(editor);
+  const notice = msg.code === 'board_full' ? FULL_MESSAGE : CREATE_FAILED_MESSAGE;
+  return unchanged(reopened(editor, notice));
+}
+
 export function editorEvent(editor, msg) {
+  if (isDraft(editor)) return draftEvent(editor, msg);
   if (editor === null || !ours(editor, msg)) return unchanged(editor);
   if (msg.type === 'item_deleted') return unchanged(reopened(editor, DELETED_MESSAGE, true));
   if (msg.type === 'item_edited' && msg.ref === editor.pending?.ref) return unchanged(null);
@@ -137,10 +199,13 @@ export function editorTick(editor, now) {
   return { editor: editorDisconnected(editor), dropSocket: true };
 }
 
-// The draft and any pending save are kept for editorWelcomed to reconcile.
+// The draft and any pending save are kept for editorWelcomed to reconcile. A draft's
+// pending create has an unknown outcome, which is remembered as ambiguous.
 export function editorDisconnected(editor) {
   if (editor === null || editor.gone) return editor;
-  return { ...editor, phase: 'offline', savingSince: null, notice: OFFLINE_MESSAGE };
+  const offline = { ...editor, phase: 'offline', savingSince: null, notice: OFFLINE_MESSAGE };
+  if (!isDraft(editor)) return offline;
+  return { ...offline, ambiguous: editor.ambiguous || editor.pending !== null };
 }
 
 // A save that landed shows as the item holding exactly the pending draft.
@@ -149,10 +214,20 @@ function adoptLanded(editor, item) {
   return { ...editor, version: item.version, opened: item.text };
 }
 
+// A draft holds no lease and has no item to reconcile with.
+const welcomedDraft = (editor) => ({
+  ...editor,
+  phase: 'open',
+  pending: null,
+  savingSince: null,
+  notice: editor.ambiguous ? AMBIGUOUS_MESSAGE : null,
+});
+
 // Reconciles with the item in a new welcome. A new socket holds no lease, so an editor
 // that stays open asks for one again.
 export function editorWelcomed(editor, item, ref) {
   if (editor === null) return unchanged(null);
+  if (isDraft(editor)) return unchanged(welcomedDraft(editor));
   if (!item) return unchanged(reopened(editor, DELETED_MESSAGE, true));
   const adopted = adoptLanded(editor, item);
   if (adopted.draft === item.text) return unchanged(null);
@@ -171,13 +246,6 @@ export function editorKey(event) {
 }
 
 export const canCreate = (editor) => !unsaved(editor);
-
-export const createMessage = (geometry, ref, kind = 'note') => ({
-  type: 'create',
-  kind,
-  ref,
-  ...geometry,
-});
 
 // Our own create came back. The server gave this socket the new note's lease; an unsaved
 // editor is not replaced, so that lease goes back and the draft's is asked for again.

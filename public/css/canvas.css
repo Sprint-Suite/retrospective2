@@ -4,8 +4,6 @@
   --cv-column-tint: var(--amberwash);
   --cv-band: var(--bone);
   --cv-line: var(--line2);
-  --cv-title: var(--ink);
-  --cv-icon: var(--soft);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -22,6 +20,90 @@
   border-radius: 12px;
   background: var(--bone);
   touch-action: none;
+}
+/* Column headers: above the stage, positioned over each column by column-headers.js. */
+.cv .cv-heads {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 64px;
+  border: solid transparent;
+  border-width: 0 1px;
+  overflow-x: clip;
+}
+.cv .cv-colhead {
+  container-type: inline-size;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 4px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--cv-line);
+  border-radius: 10px 10px 0 0;
+  background: var(--cv-band);
+}
+.cv .cv-colhead__title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cv .cv-colhead button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lp-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cv .cv-colhead button:hover:not(:disabled) {
+  background: var(--lp-wash);
+  color: var(--lp-accent-hover);
+}
+.cv .cv-colhead button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cv .cv-colhead__add {
+  justify-self: start;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.cv .cv-colhead__expand {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+}
+/* The add button's tooltip shows only once its label is hidden. */
+.cv .cv-colhead .cv-colhead__add[data-tip]::after {
+  content: none;
+  left: 0;
+  right: auto;
+}
+@container (max-width: 200px) {
+  .cv .cv-colhead__label {
+    display: none;
+  }
+  .cv .cv-colhead .cv-colhead__add[data-tip]:is(:hover, :focus-visible)::after {
+    content: attr(data-tip);
+  }
 }
 .cv .cv-note {
   margin: 0;
@@ -50,9 +132,22 @@
   outline: 2px solid var(--lp-accent);
   outline-offset: 4px;
 }
-.cv .cv-editor-notice {
+/* Beside the editor (under it, or above when under would leave the stage): a draft's Cancel and Save, then any notice. */
+.cv .cv-editor-foot {
   position: absolute;
   left: 0;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.cv .cv-editor-actions {
+  display: flex;
+  gap: 6px;
+}
+.cv .cv-editor-actions[hidden] {
+  display: none;
+}
+.cv .cv-editor-notice {
   display: flex;
   align-items: center;
   gap: 8px;

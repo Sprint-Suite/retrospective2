@@ -1,13 +1,14 @@
 // Actions in the client: drops that link or make an action, Create action, link lines,
 // the owner field, and the words for their refusals.
 import { dropOutcome } from '../model/drop.js';
+import { FULL_MESSAGE } from '../model/editor.js';
 import { shade } from '../model/style.js';
 import { revealRect } from '../model/view.js';
 import { showToast } from '../ui.js';
 import { flashCard } from './action-card.js';
 import { createOwnerEditor } from './owner-editor.js';
 
-export const FULL_MESSAGE = 'This board is full (300 notes)';
+export { FULL_MESSAGE };
 const REFUSALS = {
   board_full: FULL_MESSAGE,
   link_limit: 'That action already has 20 links',

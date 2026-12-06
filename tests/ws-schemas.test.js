@@ -12,6 +12,14 @@ test('a standard create is accepted', () => {
   assert.equal(ok({ ...CREATE, kind: 'action', x: 1420, y: 23870 }), true);
 });
 
+test('create text is 1 to 500 characters and unknown fields are rejected', () => {
+  assert.equal(ok({ ...CREATE, text: 'hello' }), true);
+  assert.equal(ok({ ...CREATE, text: 'x'.repeat(500) }), true);
+  assert.equal(ok({ ...CREATE, text: '' }), false);
+  assert.equal(ok({ ...CREATE, text: 'x'.repeat(501) }), false);
+  assert.equal(ok({ ...CREATE, extra: 1 }), false);
+});
+
 test('geometry outside the board or the size bounds is rejected', () => {
   assert.equal(ok({ ...CREATE, x: -1 }), false);
   assert.equal(ok({ ...CREATE, x: 1500, w: 180 }), false);

@@ -40,7 +40,7 @@ module.exports = defineConfig({
     {
       name: 'ipad',
       use: { ...devices['iPad Pro 11'], hasTouch: true },
-      testMatch: /board-(touch|retro)\.spec\.js/,
+      testMatch: /board-(touch|retro|draft)\.spec\.js/,
     },
     ...(process.env.PERF
       ? [

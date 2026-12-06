@@ -83,15 +83,17 @@ const boardToPage = async (page, x, y) => {
   return { x: box.x + x * scale, y: box.y + y * scale };
 };
 
-test('tap Note, then tap the board, places a note and opens its editor', async ({ page }) => {
+test('tap Note, then tap the board, opens a draft that saves where tapped', async ({ page }) => {
   await openBoard(page);
-  const tool = page.getByRole('button', { name: 'Add note' });
+  const tool = page.getByRole('button', { name: 'Add note', exact: true });
   await tool.tap();
   await expect(tool).toHaveAttribute('aria-pressed', 'true');
   const at = await boardToPage(page, 500, 300);
   await page.touchscreen.tap(at.x, at.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
-  expect(await probe(page, 'column', '#1')).toBe('stop');
+  await page.keyboard.type('tapped');
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => probe(page, 'column', '#1')).toBe('stop');
 });
 
 test('a finger drag moves a note into another column', async ({ page }) => {

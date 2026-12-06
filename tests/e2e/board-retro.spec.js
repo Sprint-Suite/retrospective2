@@ -30,7 +30,7 @@ const REFS = ['#1', '#2', '#3', '#4', 'A1'];
 
 // Places a note with the Note tool at a board point, types its text and saves it.
 async function addNote(page, at, text, ref) {
-  const tool = page.getByRole('button', { name: 'Add note' });
+  const tool = page.getByRole('button', { name: 'Add note', exact: true });
   await expect(tool).toBeEnabled();
   await tool.click();
   const point = await toClient(page, at);

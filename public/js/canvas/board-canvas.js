@@ -9,13 +9,15 @@ import {
   initialState,
 } from '../board-state.js';
 import { showToast } from '../ui.js';
-import { createMessage } from '../model/editor.js';
 import { kindAt, withLinkedActions } from '../model/actions.js';
 import { changedIds } from '../model/diff.js';
+import { columnSlot } from '../model/slot.js';
 import { refOf } from '../model/style.js';
-import { boardHeight, focusColumn, scaleOf, toScreen } from '../model/view.js';
+import { boardHeight, focusColumn, revealRect, scaleOf, toScreen } from '../model/view.js';
 import { FULL_MESSAGE, actionProbe, createActionControls } from './action-controls.js';
+import { wireAddMenu, wireColumnHeaders } from './column-headers.js';
 import { drawColumns } from './columns.js';
+import { createDraftCard } from './draft-card.js';
 import { EditorOverlay } from './editor-overlay.js';
 import { wireInteraction } from './interaction.js';
 import { wireDeleteKey } from './input.js';
@@ -34,9 +36,9 @@ let interaction = null;
 let overlay = null;
 let refs = 0;
 let tool = null;
+let headers = null;
 let menu = null;
 let actions = null;
-const creates = new Set();
 const restores = new Set();
 const listeners = [];
 
@@ -104,23 +106,34 @@ function bodyOf(ref) {
   return (item && board.notes.node(item.id)?.findOne('.body')) || null;
 }
 
-const isOwnCreate = (msg) => msg.type === 'item_created' && creates.has(msg.ref);
-
-function place(geometry) {
-  const ref = newRef();
-  creates.add(ref);
-  send(createMessage(geometry, ref, kindAt(geometry)));
+// Opens a local draft at geometry, revealed and focused. False when no new note may start.
+export function startDraft({ kind, geometry, returnFocus }) {
+  if (!board || !overlay.canCreate() || !canMutate(session.state)) return false;
+  const { stage, container } = board;
+  const size = { width: container.clientWidth, height: container.clientHeight };
+  stage.setView(revealRect(stage.getView(), geometry, size, stage.boardHeight()));
+  overlay.openDraft({ kind, geometry }, returnFocus);
+  return true;
 }
 
-function onCreateRefused(msg) {
-  if (msg.type !== 'refused' || !creates.delete(msg.ref)) return;
-  showToast(msg.code === 'board_full' ? FULL_MESSAGE : 'The note could not be added');
+const place = (geometry) =>
+  startDraft({
+    kind: kindAt(geometry),
+    geometry,
+    returnFocus: document.getElementById('note-tool'),
+  });
+
+// A draft in the first free slot of column index; focus returns to `from` when it closes.
+function addTo(index, from) {
+  tool.disarm();
+  const geometry = columnSlot(Object.values(session.state.items), index);
+  startDraft({ kind: kindAt(geometry), geometry, returnFocus: from });
 }
 
-function onOwnCreate(msg) {
-  if (!isOwnCreate(msg)) return;
-  creates.delete(msg.ref);
-  overlay.created(msg.item, msg.ref);
+function expand(index) {
+  const { stage, container } = board;
+  const size = { width: container.clientWidth, height: container.clientHeight };
+  stage.setView(focusColumn(stage.getView(), index, size, stage.boardHeight()), { animate: true });
 }
 
 function restore(itemId) {
@@ -139,6 +152,7 @@ function refreshControls() {
   renderPanel();
   menu?.refresh();
   tool?.refresh();
+  headers?.refresh();
   actions?.repaint();
 }
 
@@ -197,14 +211,21 @@ function overlayDelta() {
   };
 }
 
+const myColour = () => personOf(session.state.me)?.colour ?? '#f2f2f2';
+
 function makeOverlay(container, stage, notes) {
+  const paintDraft = createDraftCard(stage.layers.ui, myColour);
   const editor = new EditorOverlay(container, {
     send,
     newRef,
     drop: () => session.link?.drop(),
     locate: (id) => notes.shownAt(id),
     showBody: (id, visible) => notes.showBody(id, visible),
-    changed: () => tool?.refresh(),
+    changed: () => {
+      paintDraft(editor.editor);
+      tool?.refresh();
+      headers?.refresh();
+    },
   });
   stage.onViewChange((view) => editor.onView(view));
   notes.onSettled = (id) => editor.editor?.itemId === id && editor.onView(stage.getView());
@@ -217,13 +238,13 @@ function makeOverlay(container, stage, notes) {
 }
 
 // Read-only: rendered results only.
-function makeProbe(stage, columns) {
+function makeProbe(stage) {
   return {
     view() {
       const { zoom, x, y } = stage.getView();
       return { scale: scaleOf(stage.getView()), zoom, x, y };
     },
-    columns: () => columns.titles(),
+    columns: () => headers.titles(),
     rect: rectOf,
     label: (ref) => bodyOf(ref)?.text() ?? null,
     font: (ref) => bodyOf(ref)?.fontSize() ?? null,
@@ -255,33 +276,43 @@ function wireGestures({ stage, notes, columns, container }) {
   });
 }
 
+// The Note tool with its "Add to…" menu, and the column headers' add and expand buttons.
+function wireCreation({ stage, columns }) {
+  const button = document.getElementById('note-tool');
+  const online = () => canMutate(session.state);
+  const canCreate = () => overlay.canCreate();
+  const menu = wireAddMenu({
+    button,
+    menu: document.getElementById('add-menu'),
+    onChoose: (index) => addTo(index, button),
+    onEscape: () => {
+      tool.disarm();
+      button.focus();
+    },
+  });
+  tool = wireNoteTool({
+    ...{ stage, columns, button, menu, canCreate, online },
+    ...{ colour: myColour, onPlace: place },
+  });
+  headers = wireColumnHeaders({
+    ...{ stage, online, canAdd: canCreate, onAdd: addTo, onExpand: expand },
+    root: document.getElementById('column-headers'),
+  });
+}
+
 function build() {
   const container = document.getElementById('board-stage');
   const stage = createStage(container);
-  const focus = (index) => {
-    const size = { width: container.clientWidth, height: container.clientHeight };
-    stage.setView(focusColumn(stage.getView(), index, size, stage.boardHeight()), {
-      animate: true,
-    });
-  };
-  const columns = drawColumns(stage.layers.bg, { onFocus: focus });
+  const columns = drawColumns(stage.layers.bg);
   const notes = new NoteLayer(stage.layers, { person: personOf });
   board = { stage, columns, notes, container, height: null };
   wireToolbar(stage, container);
   overlay = makeOverlay(container, stage, notes);
   wireGestures(board);
   menu = makeMenu(container, stage, notes);
-  tool = wireNoteTool({
-    stage,
-    columns,
-    button: document.getElementById('note-tool'),
-    canCreate: () => overlay.canCreate(),
-    online: () => canMutate(session.state),
-    colour: () => personOf(session.state.me)?.colour ?? '#f2f2f2',
-    onPlace: place,
-  });
+  wireCreation(board);
   window.addEventListener('beforeunload', guardUnload);
-  window.retroBoard = makeProbe(stage, columns);
+  window.retroBoard = makeProbe(stage);
   render(null, false);
 }
 
@@ -309,20 +340,17 @@ export function boardMessage(msg) {
   if (!board) return;
   render(
     prev,
-    ANIMATED.has(msg.type) || isOwnCreate(msg) || actions.isOwnCreate(msg),
+    ANIMATED.has(msg.type) || actions.isOwnCreate(msg),
     msg.type === 'items_moved' ? msg.items : [],
   );
   interaction.onEvent(msg);
   overlay.onEvent(msg, session.state);
-  onOwnCreate(msg);
   actions.onEvent(msg);
-  onCreateRefused(msg);
   onRestoreRefused(msg);
   if (PANEL_EVENTS.has(msg.type)) renderPanel();
 }
 
 export function boardDisconnected() {
-  creates.clear();
   restores.clear();
   if (session.state) {
     session.state = disconnected(session.state);

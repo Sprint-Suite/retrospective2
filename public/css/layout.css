@@ -32,6 +32,20 @@
 .shell .sh-toolbar__tidy {
   justify-self: end;
 }
+.shell .sh-toolbar__add {
+  position: relative;
+}
+.shell .sh-add-menu {
+  right: auto;
+  left: 0;
+  min-width: 200px;
+}
+.shell .sh-add-menu__title {
+  margin: 4px 12px;
+  color: var(--lp-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 .ins #note-tool {
   width: auto;
   min-height: 44px;
