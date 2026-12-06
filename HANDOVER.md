@@ -1,9 +1,9 @@
 # Handover — Retro Whiteboard
 
-**Current position (2026-12-06):** The rebuild has been live on sprintretro.uk since 2026-12-04; `docs/deployment.md` records the cutover. The board layout redesign, story 1, merged as PR #22 (`fc10449`). It adds a board header with one Board options menu, a toolbar (+ Add note, the timer group, Tidy), a zoom footer, a collapsible Team panel that becomes a drawer below 1280 px, and participant ⋯ menus. It is front-end only and **not yet deployed**: production was last recorded at `275b1dd`, before PR #20 (the free tools band) as well, so check `git log -1` on the box. Static changes deploy with `git pull` alone, no restart. The PR body lists the Minors logged for it, and #21 is the pre-existing Remove-while-offline gap.
+**Current position (2026-12-06):** The rebuild has been live on sprintretro.uk since 2026-12-04; `docs/deployment.md` records the cutover. The board layout redesign, story 1, merged as PR #22 (`fc10449`). It adds a board header with one Board options menu, a toolbar (+ Add note, the timer group, Tidy), a zoom footer, a collapsible Team panel that becomes a drawer below 1280 px, and participant ⋯ menus. It is front-end only and was deployed the same day with `git pull` (production at `1b3862b`); static changes need no restart. The PR body lists the Minors logged for it, and #21 is the pre-existing Remove-while-offline gap.
 
 **Next:**
-- Deploy PR #22 and check the board at desktop, tablet and phone widths.
+- Check the live board at desktop, tablet (768–1279 px, drawer) and phone widths.
 - Story 2 of the redesign (per-column add, keyboard note placement, no empty note left on cancel). The brief is `docs/superpowers/specs/2026-12-06-board-ui-ux-handoff.md`; story 1's spec records the split. The empty-note fix touches the WebSocket protocol, so design it with David.
 - Still open from 2026-12-04:
   - the PR #7/#8 manual-check rows;
