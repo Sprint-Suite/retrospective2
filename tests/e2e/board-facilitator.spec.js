@@ -26,11 +26,11 @@ test('a member sees the clock but no timer controls, Tidy or Remove', async ({
 
   await expect(ben.locator('#timer-display')).toHaveText('05:00');
   await expect(ben.getByRole('button', { name: 'Start timer' })).toBeHidden();
-  await expect(ben.getByRole('button', { name: 'Tidy' })).toBeHidden();
+  await expect(ben.getByRole('button', { name: 'Tidy board' })).toBeHidden();
   await expect(ben.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
 
   await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tidy' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tidy board' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove Ben' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove Ann' })).toHaveCount(0);
 });
@@ -252,7 +252,7 @@ test('Tidy staggers the flight: the second note starts after the first', async (
     };
     tick();
   });
-  await page.getByRole('button', { name: 'Tidy' }).click();
+  await page.getByRole('button', { name: 'Tidy board' }).click();
   await expect.poll(() => probe(page, 'geometry', '#2')).toEqual(SLOT_TWO);
   const moves = await page.evaluate(() => window.firstMoves);
   expect(moves.two - moves.one).toBeGreaterThanOrEqual(15);
@@ -262,7 +262,7 @@ test('Tidy staggers the flight: the second note starts after the first', async (
 test('under reduced motion Tidy puts notes on their slots at once', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const cat = await untidyBoard(page, baseURL, 'Tidy reduced');
-  await page.getByRole('button', { name: 'Tidy' }).click();
+  await page.getByRole('button', { name: 'Tidy board' }).click();
   await expect.poll(() => probe(page, 'geometry', '#2'), { timeout: 400 }).toEqual(SLOT_TWO);
   expect(await probe(page, 'geometry', '#1')).toEqual(SLOT_ONE);
   cat.close();

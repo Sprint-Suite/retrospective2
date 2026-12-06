@@ -29,7 +29,7 @@ const REFS = ['#1', '#2', '#3', '#4', 'A1'];
 
 // Places a note with the Note tool at a board point, types its text and saves it.
 async function addNote(page, at, text, ref) {
-  const tool = page.getByRole('button', { name: 'Note', exact: true });
+  const tool = page.getByRole('button', { name: 'Add note' });
   await expect(tool).toBeEnabled();
   await tool.click();
   const point = await toClient(page, at);
@@ -86,7 +86,7 @@ async function writeNotes(page, ben, cat) {
 
 // The facilitator tidies; Ben drags a note into Actions and names the owner.
 async function tidyAndAct(page, ben) {
-  await page.getByRole('button', { name: 'Tidy' }).click();
+  await page.getByRole('button', { name: 'Tidy board' }).click();
   await expect.poll(() => probe(ben, 'geometry', '#1')).toEqual(FIRST_SLOT);
 
   await dragTo(ben, '#3', await toClient(ben, { x: 1300, y: 700 }));

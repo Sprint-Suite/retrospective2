@@ -21,15 +21,14 @@ test('the canvas shows the four column titles', async ({ page }) => {
   await expect(page.getByText("can't yet be used with a keyboard or screen reader")).toBeVisible();
 });
 
-test('Ctrl+= zooms in, Ctrl+0 returns to 100%, and the slider sets the zoom', async ({ page }) => {
+test('Ctrl+= zooms in and Ctrl+0 returns to 100%, and the zoom level follows', async ({ page }) => {
   await openBoard(page, 'Canvas zoom');
   await page.keyboard.press('Control+=');
   expect((await view(page)).zoom).toBeCloseTo(1.2, 5);
+  await expect(page.getByLabel('Zoom level')).toHaveText('120%');
   await page.keyboard.press('Control+0');
   await expect.poll(async () => (await view(page)).zoom).toBe(1);
-
-  await page.getByLabel('Zoom', { exact: true }).fill('200');
-  expect((await view(page)).zoom).toBe(2);
+  await expect(page.getByLabel('Zoom level')).toHaveText('100%');
 });
 
 test('Esc returns to fit width after zooming', async ({ page }) => {
@@ -312,7 +311,7 @@ test('under reduced motion a remote drag jumps straight to each update', async (
 });
 
 async function armNoteTool(page) {
-  const tool = page.getByRole('button', { name: 'Note', exact: true });
+  const tool = page.getByRole('button', { name: 'Add note' });
   await expect(tool).toBeEnabled();
   await tool.click();
   await expect(tool).toHaveAttribute('aria-pressed', 'true');
@@ -376,7 +375,7 @@ test('with a dirty draft the Note button is disabled', async ({ page }) => {
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
   await page.keyboard.type('draft');
-  const tool = page.getByRole('button', { name: 'Note', exact: true });
+  const tool = page.getByRole('button', { name: 'Add note' });
   await expect(tool).toBeDisabled();
   await expect(tool).toHaveAttribute('title', 'Finish your current note first');
 });

@@ -1,8 +1,9 @@
-// The facilitator's banner controls: Tidy / Undo tidy, Invite or Share new link, and the
-// link items in Board options (Lock board or Issue new team link, Copy facilitator link,
-// Regenerate facilitator link, Delete board), plus Remove on Team rows. Invite shows
-// whenever this browser holds a proven team link; Share new link only on a locked board
-// without one. The server is the authority on the role; these are hidden from everyone else.
+// The facilitator's controls: Tidy board / Undo tidy in the toolbar, Invite or Share new
+// link in the board header, the link items in Board options (Lock board or Issue new team
+// link, Copy facilitator link, Regenerate facilitator link, Delete board), and Remove on
+// Team rows. Invite shows whenever this browser holds a proven team link; Share new link
+// only on a locked board without one. The server is the authority on the role; these are
+// hidden from everyone else.
 // Link secrets belong to the shell: `links()` says which links are proven current,
 // copyInvite / copyFacilitator copy them, teamGen() is the generation a share must name,
 // onStaleShare(linkGen) records the generations a `stale` refusal reports, and settled()
@@ -184,9 +185,10 @@ class FacilitatorPanel {
     const shown = isFacilitator(state);
     const { root, tidy, lock, unsupported } = this.dom;
     root.hidden = !shown;
+    tidy.hidden = !shown;
     if (!shown) this.closeMenu();
     const { locked, tidyUndo } = state.board;
-    tidy.textContent = tidyUndo ? 'Undo tidy' : 'Tidy';
+    tidy.textContent = tidyUndo ? 'Undo tidy' : 'Tidy board';
     lock.hidden = locked;
     unsupported.hidden = this.linksSupported;
     const visible = linkControls({ supported: this.linksSupported, locked, usable: this.links() });
