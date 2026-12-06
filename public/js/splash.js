@@ -124,13 +124,31 @@ function wireCopy(buttonId, inputId, confirmation) {
   $(buttonId).addEventListener('click', () => copyText($(inputId).value, confirmation));
 }
 
-async function start() {
+// Loads Turnstile on the first interaction with the form, so tokens are issued only
+// to people about to create a board (Cloudflare flags a widget whose tokens mostly
+// never reach siteverify).
+function mountOnFirstUse(form) {
+  const begin = () => {
+    form.removeEventListener('focusin', begin);
+    form.removeEventListener('pointerdown', begin);
+    startVerify();
+  };
+  form.addEventListener('focusin', begin);
+  form.addEventListener('pointerdown', begin);
+}
+
+function start() {
   purgeExpired(Date.now());
   renderYourBoards();
-  $('create-form').addEventListener('submit', submit);
+  const form = $('create-form');
+  form.addEventListener('submit', submit);
   wireCopy('copy-team-link', 'team-link', 'Team link copied');
   wireCopy('copy-facilitator-link', 'facilitator-link', 'Facilitator link copied');
   syncButton();
+  mountOnFirstUse(form);
+}
+
+async function startVerify() {
   state.widget = await mountTurnstile($('turnstile-widget'), {
     onToken: (token) => {
       state.token = token;
