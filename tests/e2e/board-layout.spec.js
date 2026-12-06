@@ -279,8 +279,10 @@ test('Remove is in the participant ⋯ menu and still confirms', async ({
   browser,
   baseURL,
 }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
   const links = await facilitatorBoard(page, baseURL, 'Participant menu');
   await joinAs(browser, baseURL, links.teamLink, 'Ben');
+  await teamOpen(page).click();
   await expect(page.getByRole('button', { name: 'Actions for Ann' })).toHaveCount(0);
   const trigger = page.getByRole('button', { name: 'Actions for Ben' });
   await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');

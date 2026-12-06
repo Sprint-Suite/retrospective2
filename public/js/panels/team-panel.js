@@ -26,7 +26,9 @@ class TeamPanel {
     toggle.addEventListener('click', () => this.set(false, open));
     open.addEventListener('click', () => (this.shown ? this.set(false, open) : this.set(true)));
     aside.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !media.matches && this.shown) this.set(false, open);
+      if (event.key !== 'Escape' || media.matches || !this.shown) return;
+      event.stopPropagation();
+      this.set(false, open);
     });
     media.addEventListener('change', () => this.reset());
     this.render();
@@ -46,8 +48,8 @@ class TeamPanel {
     toggle.title = label;
     toggle.dataset.tip = label;
     toggle.firstElementChild.textContent = glyph;
-    // The drawer starts below the global header, wherever the page is scrolled.
-    const top = document.querySelector('.sh-topbar').getBoundingClientRect().bottom;
+    // The drawer starts below the board header, so Team and Board options stay reachable.
+    const top = document.querySelector('.sh-banner').getBoundingClientRect().bottom;
     aside.style.setProperty('--drawer-top', `${Math.max(0, top)}px`);
     if (!shown) this.onHide();
   }
@@ -64,13 +66,16 @@ class TeamPanel {
     const inside = aside.contains(document.activeElement);
     const onOpen = document.activeElement === open;
     this.shown = this.media.matches;
+    const menuTrigger = this.onHide();
     this.render();
     if (inside && aside.hidden) open.focus();
     else if (onOpen && open.hidden) title.focus();
+    else if (inside && menuTrigger) menuTrigger.focus();
   }
 }
 
-// onHide() runs whenever the panel is hidden, so a menu inside it can close.
+// onHide() runs whenever the panel is hidden or reset, so a menu inside it can close; it
+// returns that menu's trigger if the menu was open.
 export function wireTeamPanel({ onHide }) {
   const panel = new TeamPanel(onHide);
   panel.wire();

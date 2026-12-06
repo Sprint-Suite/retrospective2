@@ -1,9 +1,4 @@
-/* Banner timer, facilitator controls, Team Remove and the confirm dialog. */
-.shell .fc-bar {
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-}
+/* Toolbar timer, facilitator controls, the popup menu, and the confirm and export dialogs. */
 .shell .fc-timer,
 .shell .fc-timer-controls,
 .shell .fc-timer-form {

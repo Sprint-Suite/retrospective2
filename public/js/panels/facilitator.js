@@ -56,6 +56,27 @@ const DELETE_BODY =
 
 const $ = (id) => document.getElementById(id);
 
+// Facilitator-only controls. One disabled or hidden while focused (a disconnect, or the
+// reconnect after a demotion) drops focus to the page, so it moves to the board title.
+const FACILITATOR_ONLY = [
+  'facilitator-actions',
+  'tidy-button',
+  'timer-edit',
+  'timer-form',
+  'timer-controls',
+];
+const unusable = (node) => node.disabled || node.getClientRects().length === 0;
+
+function keepFocusOnBoard() {
+  document.addEventListener('focusout', (event) => {
+    const { target } = event;
+    if (event.relatedTarget || !FACILITATOR_ONLY.some((id) => $(id).contains(target))) return;
+    queueMicrotask(() => {
+      if (document.activeElement === document.body && unusable(target)) $('board-title').focus();
+    });
+  });
+}
+
 const dom = () => ({
   root: $('facilitator-actions'),
   tidy: $('tidy-button'),
@@ -205,6 +226,7 @@ class FacilitatorPanel {
 //   settled, linksSupported, options } where options is the Board options handle.
 export function wireFacilitator(options) {
   const panel = new FacilitatorPanel(options);
+  keepFocusOnBoard();
   options.onBoardState((state, msg) => panel.update(state, msg));
   return panel;
 }

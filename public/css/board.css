@@ -700,7 +700,6 @@
 .shell .sh-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
   gap: 20px;
   min-height: 420px;
 }
@@ -792,8 +791,7 @@
   }
 }
 @media (max-width: 767px) {
-  .landing .lp-hero,
-  .shell .sh-grid {
+  .landing .lp-hero {
     grid-template-columns: 1fr;
   }
   .landing .lp-steps,

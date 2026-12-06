@@ -38,6 +38,8 @@ export function popupMenu(button, menu) {
       open();
     } else if (event.key === 'Escape' || event.key === 'Tab') {
       // Tab keeps its default, which then runs on from the button past the hidden items.
+      // Escape stops here, so the board does not also refit.
+      if (event.key === 'Escape') event.stopPropagation();
       close();
       button.focus();
     } else moveFocus(menu, event);
