@@ -1,14 +1,15 @@
 # Handover — Retro Whiteboard
 
-**Current position (2026-12-06):** The rebuild has been live on sprintretro.uk since 2026-12-04; `docs/deployment.md` records the cutover. The board layout redesign is complete in code. Story 1 (layout, PR #22) is deployed. Story 2 (note creation, PR #24, `4d0b953`) is merged but **not deployed**. It changes the server, because `create` now takes optional `text`, so it needs `git pull` and a service restart, not only a pull. In story 2:
-- New notes are local drafts with Save and Cancel, and nothing is sent until they are saved.
+**Current position (2026-12-06):** The rebuild has been live on sprintretro.uk since 2026-12-04; `docs/deployment.md` records the cutover. The board layout redesign is done and deployed: story 1 (layout, PR #22) and story 2 (note creation, PR #24), plus PR #25. Production is at `0a41eee`. In story 2:
+- New notes are local drafts with Save and Cancel, and nothing is sent until they are saved. Clicking away saves a draft that has text; only Cancel discards one. David chose to keep Save: it is the only touch path to resend after an ambiguous disconnect.
 - Every column has "+ Add note" / "+ Add action" and "Expand" buttons in an HTML strip above the canvas.
 - Enter or Space on + Add note opens an "Add to…" column menu (keyboard only, by David's ruling).
+- PR #25 made the draft's Save and Cancel 32 px, centred under the note's edge, and clamped to the stage width.
 
-PR #24's body lists what was logged rather than fixed, and the judgement calls. #23 is a pre-existing Low (note text limit counts code points; zod unpinned). #21 is the Remove-while-offline gap.
+PR #24's body lists what was logged rather than fixed, and the judgement calls. #23 is a pre-existing Low (note text limit counts code points; zod unpinned). #21 is the Remove-while-offline gap. PR #25 logged that a foot wider than the whole stage (a 320 px notice on a very narrow viewport) can still overflow.
 
 **Next:**
-- Deploy #24 to production (pull, then restart the service), then check the live board at desktop, tablet (768–1279 px, drawer) and phone widths, including a real iPad.
+- Restart the local `retrospective.service` (:3001); it still runs the server from before story 2.
 - Still open from 2026-12-04:
   - the PR #7/#8 manual-check rows;
   - whether `feature/scrum-poker-handover` moves to the Scrum Poker repo;
