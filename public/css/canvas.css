@@ -135,8 +135,6 @@
 /* Centred under the note, or above it when under would leave the stage: a draft's Cancel and Save, then any notice. */
 .cv .cv-editor-foot {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
   width: max-content;
   display: grid;
   justify-items: center;
