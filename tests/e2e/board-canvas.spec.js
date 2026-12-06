@@ -324,7 +324,7 @@ const boardToPage = async (page, x, y) => {
   return { x: box.x + x * scale, y: box.y + y * scale };
 };
 
-test('the Note tool places a new #1 in Start Doing and opens its editor', async ({ page }) => {
+test('the Note tool opens a draft in Start Doing that saves as #1', async ({ page }) => {
   await openBoard(page, 'Canvas note tool');
   const tool = await armNoteTool(page);
   const at = await boardToPage(page, 900, 300);
@@ -332,8 +332,6 @@ test('the Note tool places a new #1 in Start Doing and opens its editor', async 
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
   await expect(tool).toHaveAttribute('aria-pressed', 'false');
-  const rect = await page.evaluate(() => window.retroBoard.rect('#1'));
-  expect(rect).not.toBeNull();
   await page.keyboard.type('hello');
   await page.keyboard.press('Control+Enter');
   await expect.poll(() => page.evaluate(() => window.retroBoard.label('#1'))).toBe('hello');
@@ -348,12 +346,12 @@ test('a click at the very top of the board lands below the header and keeps the 
   const at = await boardToPage(page, 20, 2);
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
-  const geometry = await page.evaluate(() => window.retroBoard.geometry('#1'));
-  expect(geometry.y).toBeGreaterThanOrEqual(56);
-  expect(geometry.x).toBeGreaterThanOrEqual(0);
   await page.keyboard.type('still here');
   await page.keyboard.press('Control+Enter');
   await expect.poll(() => page.evaluate(() => window.retroBoard.label('#1'))).toBe('still here');
+  const geometry = await page.evaluate(() => window.retroBoard.geometry('#1'));
+  expect(geometry.y).toBeGreaterThanOrEqual(56);
+  expect(geometry.x).toBeGreaterThanOrEqual(0);
 });
 
 test('Esc disarms the Note tool without changing the view', async ({ page }) => {

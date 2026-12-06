@@ -50,9 +50,22 @@
   outline: 2px solid var(--lp-accent);
   outline-offset: 4px;
 }
-.cv .cv-editor-notice {
+/* Under the editor: a draft's Cancel and Save, then any notice. */
+.cv .cv-editor-foot {
   position: absolute;
   left: 0;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.cv .cv-editor-actions {
+  display: flex;
+  gap: 6px;
+}
+.cv .cv-editor-actions[hidden] {
+  display: none;
+}
+.cv .cv-editor-notice {
   display: flex;
   align-items: center;
   gap: 8px;
