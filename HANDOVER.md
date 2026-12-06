@@ -9,7 +9,6 @@
 PR #24's body lists what was logged rather than fixed, and the judgement calls. #23 is a pre-existing Low (note text limit counts code points; zod unpinned). #21 is the Remove-while-offline gap. PR #25 logged that a foot wider than the whole stage (a 320 px notice on a very narrow viewport) can still overflow.
 
 **Next:**
-- Restart the local `retrospective.service` (:3001); it still runs the server from before story 2.
 - Still open from 2026-12-04:
   - the PR #7/#8 manual-check rows;
   - whether `feature/scrum-poker-handover` moves to the Scrum Poker repo;
