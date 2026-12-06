@@ -33,11 +33,10 @@ function element(tag, props) {
 }
 
 // A press on these keeps focus in the textarea, so it never blurs into a save; they act on click.
+// Only mousedown is cancelled: WebKit drops the click of a touch whose pointerdown is cancelled.
 function button(textContent, onClick, className = '') {
   const made = element('button', { type: 'button', className, textContent });
-  const keepFocus = (event) => event.preventDefault();
-  made.addEventListener('pointerdown', keepFocus);
-  made.addEventListener('mousedown', keepFocus);
+  made.addEventListener('mousedown', (event) => event.preventDefault());
   made.addEventListener('click', onClick);
   return made;
 }
