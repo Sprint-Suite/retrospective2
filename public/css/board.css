@@ -526,6 +526,66 @@
   translate: -50% 0;
 }
 
+/* More free tools: one card per other decoupled app, in that app's own colour. */
+.landing .lp-tools {
+  margin-top: 72px;
+}
+.landing .lp-tools h2 {
+  font-size: 28px;
+  line-height: 1.2;
+  margin-bottom: 20px;
+}
+.landing .lp-tools__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 760px;
+  padding: 0;
+  list-style: none;
+}
+.landing .lp-tool {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  height: 100%;
+  padding: 20px 52px 20px 20px;
+  border: 1px solid var(--lp-border);
+  border-radius: 16px;
+  background: var(--lp-surface);
+  box-shadow: 0 6px 18px rgb(18 52 58 / 0.06);
+  color: var(--lp-body);
+  text-decoration: none;
+  transition: box-shadow var(--lp-ease);
+}
+.landing .lp-tool:hover {
+  box-shadow: 0 12px 28px rgb(18 52 58 / 0.12);
+}
+.landing .lp-tool__name {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--lp-deep);
+}
+.landing .lp-tool__mark--poker {
+  color: #087443;
+}
+.landing .lp-tool__mark--plan {
+  color: #5b4a9e;
+}
+.landing .lp-tool .lp-icon--arrow {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  translate: 0 -50%;
+  transition: transform var(--lp-ease);
+}
+.landing .lp-tool:hover .lp-icon--arrow {
+  transform: translateX(3px);
+}
+.landing .lp-nowrap {
+  white-space: nowrap;
+}
+
 /* Board shell */
 .ins.shell {
   display: flex;
@@ -736,7 +796,8 @@
   .shell .sh-grid {
     grid-template-columns: 1fr;
   }
-  .landing .lp-steps {
+  .landing .lp-steps,
+  .landing .lp-tools__list {
     grid-template-columns: 1fr;
   }
   .landing .lp-lede {
