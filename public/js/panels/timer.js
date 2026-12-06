@@ -168,12 +168,15 @@ class TimerPanel {
     input.select();
   }
 
+  // Focus returns to the time button when the form had it, so keyboard users stay in the toolbar.
   closeForm() {
-    const { form, error } = this.dom;
+    const { form, error, edit } = this.dom;
     if (form.hidden) return;
+    const hadFocus = form.contains(document.activeElement);
     form.hidden = true;
     error.hidden = true;
     this.render();
+    if (hadFocus && !edit.hidden) edit.focus();
   }
 
   submit() {

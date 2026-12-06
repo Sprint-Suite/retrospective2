@@ -177,3 +177,28 @@ test('a facilitator demoted with focus on Tidy board keeps focus on the board ti
   await expect(sam.locator('#tidy-button')).toBeHidden();
   await expect(sam.locator('#board-title')).toBeFocused();
 });
+
+test('at 1440 px Escape in the Team panel disarms Add note and leaves the zoom alone', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await facilitatorBoard(page, baseURL, 'Wide armed escape');
+  const level = page.getByLabel('Zoom level');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(level).toHaveText('120%');
+  await addNote(page).click();
+
+  await page.getByRole('button', { name: 'Hide team panel' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(addNote(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(level).toHaveText('120%');
+});
+
+test('setting the timer with Enter returns focus to the time button', async ({ page, baseURL }) => {
+  await facilitatorBoard(page, baseURL, 'Timer focus');
+  await page.locator('#timer-edit').click();
+  await page.getByLabel('Timer length, minutes and seconds').fill('3:00');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#timer-edit')).toBeFocused();
+});
