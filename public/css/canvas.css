@@ -132,7 +132,7 @@
   outline: 2px solid var(--lp-accent);
   outline-offset: 4px;
 }
-/* Under the editor: a draft's Cancel and Save, then any notice. */
+/* Beside the editor (under it, or above when under would leave the stage): a draft's Cancel and Save, then any notice. */
 .cv .cv-editor-foot {
   position: absolute;
   left: 0;
