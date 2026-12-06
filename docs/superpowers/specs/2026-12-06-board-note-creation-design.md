@@ -52,8 +52,8 @@ everyone.
 - Without `text`, `create` behaves exactly as today (lease and all). Kept because a tab loaded
   before the deploy still sends it, and the e2e helpers use it. The current client stops sending
   it.
-- `items.createItem` takes an optional `text` and inserts it in the same INSERT; `version` stays 0.
-  Saving later works through `edit_save` with `version: 0`, as for any unedited note.
+- `items.createItem` takes an optional `text` and inserts it in the same INSERT; `version` starts at the DB default (1).
+  Saving later works through `edit_save` with the item's version, as for any unedited note.
 - No schema migration: `items.text` already exists.
 
 Who may create is unchanged: any admitted participant, **including on a locked board** (lock gates
@@ -144,7 +144,7 @@ note first").
 
 ## Testing
 
-- Server: `create` with text makes one item with that text and version 0, sends `item_created`
+- Server: `create` with text makes one item with that text and version 1, sends `item_created`
   with the text and no `editing`, holds no lease, logs one `created`; the schema rejects empty
   text, text over 500 and unknown fields; a `board_full` create writes no row, spends no number
   and sends no `item_created`; an admitted participant creates on a locked board; without text,
