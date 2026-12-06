@@ -113,7 +113,8 @@ real note replaces it.
   view pans to reveal the draft (`revealRect`) before the editor focuses.
 - **Global + Add note:** the "Add to…" menu (the four columns, each doing the per-column add) opens
   only from the keyboard (Enter or Space); pointer users place with the ghost or use the column
-  buttons. Esc closes both.
+  buttons. Enter or Space on an armed tool whose menu is closed opens the menu; otherwise
+  pressing the button again disarms. Esc closes both.
 - Kind follows the column (`kindAt`), as today.
 
 ### Column header strip

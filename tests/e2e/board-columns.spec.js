@@ -81,6 +81,28 @@ test('a pointer click arms the Note tool without opening the Add to menu', async
   await expect(noteTool(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('menu', { name: 'Add to…' })).toBeHidden();
   await expect(noteTool(page)).toHaveAttribute('aria-expanded', 'false');
+
+  await noteTool(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'Add to…' })).toBeVisible();
+  await expect(noteTool(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a click outside the Add to menu closes it; Enter on Add note reopens it', async ({
+  page,
+}) => {
+  await openBoard(page, 'Column menu reopen');
+  await noteTool(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'Add to…' })).toBeVisible();
+  await page.locator('.sh-boardfoot').click({ position: { x: 5, y: 5 } });
+  await expect(page.getByRole('menu', { name: 'Add to…' })).toBeHidden();
+  await noteTool(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'Add to…' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await saveTyped(page, 'reopened');
+  await expect.poll(() => probe(page, 'column', '#1')).toBe('keep');
 });
 
 test('Escape closes the Add to menu and disarms; a click closes both', async ({ page }) => {

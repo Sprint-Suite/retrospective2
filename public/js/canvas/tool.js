@@ -50,6 +50,15 @@ class NoteTool {
     if (withMenu) this.menu.open();
   }
 
+  // A click with detail 0 came from Enter or Space, not a pointer. From the keyboard, an
+  // armed tool whose menu is closed opens the menu rather than disarming.
+  pressed(event) {
+    const keyboard = event.detail === 0;
+    if (!this.ghost) this.arm(keyboard);
+    else if (keyboard && !this.menu.isOpen()) this.menu.open();
+    else this.disarm();
+  }
+
   disarm() {
     this.menu.close();
     this.ghost?.destroy();
@@ -101,10 +110,7 @@ class NoteTool {
 
   wire() {
     const box = this.konva.container();
-    // A click with detail 0 came from Enter or Space, not a pointer.
-    this.button.addEventListener('click', (event) =>
-      this.ghost ? this.disarm() : this.arm(event.detail === 0),
-    );
+    this.button.addEventListener('click', (event) => this.pressed(event));
     box.addEventListener('pointermove', (event) => this.follow(event));
     box.addEventListener('pointerleave', () => this.ghost?.visible(false));
     box.addEventListener('pointerdown', (event) => {

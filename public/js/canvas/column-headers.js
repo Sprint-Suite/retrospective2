@@ -97,5 +97,6 @@ export function wireAddMenu({ button, menu, onChoose, onEscape }) {
       menu.querySelector('[role="menuitem"]').focus();
     },
     close,
+    isOpen: () => !menu.hidden,
   };
 }
