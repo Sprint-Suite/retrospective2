@@ -105,8 +105,9 @@ The desktop page, top to bottom:
      **Team** button appears in the board header, `aria-expanded="false"`, labelled with the
      online count ("Team · 2 online").
    - From 768 to 1279 px the panel is a drawer that starts closed, opened by the same
-     **Team** button and closed by its heading button, the Team button or Escape; focus
-     returns to the Team button. Below 768 px the drawer is full width.
+     **Team** button and closed by its heading button, the Team button, or Escape while focus
+     is inside it; focus returns to the Team button. With focus elsewhere, Escape belongs to
+     the focused control or the board. Below 768 px the drawer is full width.
    - **The drawer is non-modal** (no focus trap). Opening it moves focus into the drawer;
      closing it returns focus to the Team button. In DOM order the panel follows the board.
      It starts below the board header, is height-bounded to the viewport and scrolls
