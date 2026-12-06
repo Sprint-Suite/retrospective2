@@ -236,13 +236,24 @@ export class EditorOverlay {
     });
     Object.assign(this.dom.root.style, { left: `${box.left}px`, top: `${box.top}px` });
     this.dom.foot.style.top = `${this.footTop(box)}px`;
+    this.dom.foot.style.left = `${this.footLeft(box)}px`;
   }
 
-  // Under the text box, or above it when below would leave the stage and above has room.
+  // Centred on the note, but held inside the stage, which clips whatever overflows it.
+  footLeft(box) {
+    const width = this.dom.foot.offsetWidth;
+    const centred = box.left + (box.width - width) / 2;
+    const furthest = Math.max(this.container.clientWidth - width, 0);
+    return Math.min(Math.max(centred, 0), furthest) - box.left;
+  }
+
+  // Under the note, or above it when below would leave the stage and above has room.
   footTop(box) {
     const height = this.dom.foot.offsetHeight + NOTICE_GAP_PX;
-    const overflows = box.top + box.height + height > this.container.clientHeight;
-    return overflows && box.top >= height ? -height : box.height + NOTICE_GAP_PX;
+    const below = box.height + box.inset + NOTICE_GAP_PX;
+    const overflows = box.top + below + this.dom.foot.offsetHeight > this.container.clientHeight;
+    const above = -(height + box.inset);
+    return overflows && box.top + above >= 0 ? above : below;
   }
 
   startTimer() {

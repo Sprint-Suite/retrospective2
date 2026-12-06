@@ -164,6 +164,24 @@ for (const [label, zoomOuts] of [
   });
 }
 
+test('at zoom min a draft at the board left edge keeps Save and Cancel inside the stage', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openBoard(page, 'Draft foot left edge');
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect(noteTool(page)).toBeEnabled();
+  await noteTool(page).click();
+  const stage = await settledStage(page);
+  const edge = await toClient(page, { x: 1, y: 300 });
+  await page.mouse.click(edge.x, edge.y);
+  await expect(editorArea(page)).toBeFocused();
+  for (const name of ['Save', 'Cancel']) {
+    const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+    expect(inside(box, stage), `${name} ${JSON.stringify(box)}`).toBe(true);
+  }
+});
+
 test('Cancel is disabled while a save is in flight', async ({ page }) => {
   await page.routeWebSocket(/\/ws$/, (ws) => {
     const server = ws.connectToServer();
