@@ -80,6 +80,53 @@ test('create broadcasts the item, then its edit lease, then the created row', as
   assert.deepEqual(rowsOf(board), [{ kind: 'created', ref: '#1', detail: null }]);
 });
 
+test('create without text is unchanged: item_created then editing by the creator', async () => {
+  const { a } = await room();
+  a.send({ type: 'create', kind: 'note', ...GEO });
+  await nextOfType(a, 'item_created');
+  const seen = await collectUntil(a, 'activity');
+  assert.deepEqual(types(seen), ['editing', 'activity']);
+  assert.equal(seen[0].by, a.id);
+});
+
+test('create with text writes the text in one commit and holds no lease', async () => {
+  const { board, a, b } = await room();
+  const f = await joinBoard(env, board, { as: 'facilitator', name: 'Fay' });
+  a.send({ type: 'create', kind: 'note', ...GEO, text: 'hello', ref: 't1' });
+  assert.equal((await nextOfType(a, 'item_created')).ref, 't1');
+  assert.deepEqual(types(await collectUntil(a, 'activity')), ['activity']);
+  const { item } = await nextOfType(b, 'item_created');
+  assert.deepEqual(types(await collectUntil(b, 'activity')), ['activity']);
+  assert.equal(item.text, 'hello');
+  assert.equal(item.version, 1);
+  assert.equal(listActivity(env.db, board.id).filter((e) => e.kind === 'created').length, 1);
+  await collectUntil(f, 'activity');
+  f.send({ type: 'edit_save', itemId: item.id, version: item.version, text: 'by Fay', ref: 'f1' });
+  assert.equal((await nextOfType(f, 'item_edited')).item.text, 'by Fay');
+});
+
+test('create with text on a full board is refused and changes nothing', async () => {
+  const { board, a } = await room();
+  seedItems(env, board, 300);
+  const counter = () =>
+    env.db.prepare('SELECT next_note_no AS n FROM boards WHERE id = ?').get(board.id).n;
+  const before = counter();
+  a.send({ type: 'create', kind: 'note', ...GEO, text: 'hello', ref: 'c3' });
+  assert.equal((await nextOfType(a, 'refused')).code, 'board_full');
+  assert.equal(counter(), before);
+  assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM items').get().n, 300);
+});
+
+test('create with text works for an admitted member on a locked board', async () => {
+  const { board, a, b } = await room();
+  const f = await joinBoard(env, board, { as: 'facilitator', name: 'Fay' });
+  f.send({ type: 'lock', ref: 'l1' });
+  await nextOfType(f, 'activity');
+  await nextOfType(b, 'activity');
+  b.send({ type: 'create', kind: 'note', ...GEO, text: 'late' });
+  assert.equal((await nextOfType(a, 'item_created')).item.text, 'late');
+});
+
 test('the 301st live item is refused board_full and changes nothing', async () => {
   const { board, a } = await room();
   seedItems(env, board, 300);

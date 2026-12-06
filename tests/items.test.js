@@ -56,6 +56,19 @@ test('createItem sets ever_had_item and returns a 22-char id and defaults', () =
   assert.equal(item.deleted_at, null);
 });
 
+test('createItem stores the given text in the same insert', () => {
+  const { db, boardId, authorId } = setup();
+  const item = items.createItem(db, {
+    boardId,
+    kind: 'note',
+    authorId,
+    geometry: GEO,
+    now: NOW,
+    text: 'hi',
+  });
+  assert.deepEqual([item.text, item.version], ['hi', 1]);
+});
+
 test('getItem is scoped to the board and includes deleted items', () => {
   const { db, boardId, make } = setup();
   const item = make();

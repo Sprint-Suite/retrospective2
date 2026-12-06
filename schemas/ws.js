@@ -54,7 +54,10 @@ const timerMessage = message('timer', {
 }).refine((m) => (m.action === 'set') === (m.durationMs !== undefined));
 
 const sessionMessageSchema = z.discriminatedUnion('type', [
-  placed('create', { kind: z.enum(['note', 'action']) }),
+  placed('create', {
+    kind: z.enum(['note', 'action']),
+    text: z.string().min(1).max(500).optional(),
+  }),
   placed('drag', { itemId: id22 }),
   placed('release', { itemId: id22 }),
   message('edit_save', {
