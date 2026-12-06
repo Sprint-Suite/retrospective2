@@ -247,13 +247,6 @@ export function editorKey(event) {
 
 export const canCreate = (editor) => !unsaved(editor);
 
-export const createMessage = (geometry, ref, kind = 'note') => ({
-  type: 'create',
-  kind,
-  ref,
-  ...geometry,
-});
-
 // Our own create came back. The server gave this socket the new note's lease; an unsaved
 // editor is not replaced, so that lease goes back and the draft's is asked for again.
 export function afterOwnCreate(editor, item, ref) {

@@ -341,8 +341,7 @@ test('a click at the very top of the board lands below the header and keeps the 
 }) => {
   await openBoard(page, 'Canvas note top');
   await armNoteTool(page);
-  // Clear of the Add to menu, which opens over the top-left of the board.
-  const at = await boardToPage(page, 500, 2);
+  const at = await boardToPage(page, 20, 2);
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
   await page.keyboard.type('still here');
@@ -365,7 +364,7 @@ test('Esc disarms the Note tool without changing the view', async ({ page }) => 
   await expect.poll(async () => (await view(page)).zoom).toBe(1);
 });
 
-test('with a dirty draft the Note button is disabled', async ({ page }) => {
+test('with a dirty draft the Note button and the column adds are disabled', async ({ page }) => {
   await openBoard(page, 'Canvas note dirty');
   await armNoteTool(page);
   const at = await boardToPage(page, 900, 300);
@@ -375,4 +374,5 @@ test('with a dirty draft the Note button is disabled', async ({ page }) => {
   const tool = page.getByRole('button', { name: 'Add note', exact: true });
   await expect(tool).toBeDisabled();
   await expect(tool).toHaveAttribute('title', 'Finish your current note first');
+  await expect(page.getByRole('button', { name: 'Add note to Keep Doing' })).toBeDisabled();
 });

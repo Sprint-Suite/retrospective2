@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { sessionMessageSchema } = require('../schemas/ws');
 
 const GEO = { x: 813, y: 72, w: 180, h: 130 };
 const T0 = 1000;
@@ -43,6 +44,7 @@ test('finish on a blank draft closes it and sends nothing', () => {
 test('finish with text sends create and goes saving', () => {
   const r = mod.finish(draft('hello'), 'c1', T0);
   assert.deepEqual(r.send, [CREATE]);
+  assert.equal(sessionMessageSchema.safeParse(CREATE).success, true);
   assert.equal(r.editor.phase, 'saving');
   assert.deepEqual(r.editor.pending, { ref: 'c1', draft: 'hello' });
   assert.equal(r.editor.savingSince, T0);

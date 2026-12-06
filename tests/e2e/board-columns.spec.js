@@ -75,10 +75,19 @@ test('keyboard only: Add note, then Stop Doing from the menu, saves into Stop Do
   await expect(noteTool(page)).toBeFocused();
 });
 
-test('Escape closes the Add to menu and disarms; a second click closes both', async ({ page }) => {
+test('a pointer click arms the Note tool without opening the Add to menu', async ({ page }) => {
+  await openBoard(page, 'Column menu pointer');
+  await noteTool(page).click();
+  await expect(noteTool(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('menu', { name: 'Add to…' })).toBeHidden();
+  await expect(noteTool(page)).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Escape closes the Add to menu and disarms; a click closes both', async ({ page }) => {
   await openBoard(page, 'Column menu close');
   const level = page.getByLabel('Zoom level');
-  await noteTool(page).click();
+  await noteTool(page).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('menu', { name: 'Add to…' })).toBeVisible();
   await expect(noteTool(page)).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Escape');
@@ -87,7 +96,7 @@ test('Escape closes the Add to menu and disarms; a second click closes both', as
   await expect(noteTool(page)).toBeFocused();
   await expect(level).toHaveText('100%');
 
-  await noteTool(page).click();
+  await page.keyboard.press('Space');
   await expect(page.getByRole('menu', { name: 'Add to…' })).toBeVisible();
   await noteTool(page).click();
   await expect(page.getByRole('menu', { name: 'Add to…' })).toBeHidden();

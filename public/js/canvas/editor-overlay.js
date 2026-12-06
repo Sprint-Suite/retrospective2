@@ -235,7 +235,14 @@ export class EditorOverlay {
       fontSize: `${box.fontSize}px`,
     });
     Object.assign(this.dom.root.style, { left: `${box.left}px`, top: `${box.top}px` });
-    this.dom.foot.style.top = `${box.height + NOTICE_GAP_PX}px`;
+    this.dom.foot.style.top = `${this.footTop(box)}px`;
+  }
+
+  // Under the text box, or above it when below would leave the stage and above has room.
+  footTop(box) {
+    const height = this.dom.foot.offsetHeight + NOTICE_GAP_PX;
+    const overflows = box.top + box.height + height > this.container.clientHeight;
+    return overflows && box.top >= height ? -height : box.height + NOTICE_GAP_PX;
   }
 
   startTimer() {

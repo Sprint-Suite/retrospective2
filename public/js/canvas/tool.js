@@ -33,7 +33,7 @@ function makeGhost(colour) {
 
 class NoteTool {
   // stage is the stage API; colour() is the author's colour; onPlace(geometry) sends the create;
-  // online() is false between a disconnect and the next welcome; menu opens with the tool.
+  // online() is false between a disconnect and the next welcome; menu is the "Add to…" menu.
   constructor({ stage, button, menu, columns, canCreate, online, colour, onPlace }) {
     Object.assign(this, { stage, button, menu, columns, canCreate, online, colour, onPlace });
     this.konva = stage.stage;
@@ -41,12 +41,13 @@ class NoteTool {
     this.down = null;
   }
 
-  arm() {
+  // withMenu: the keyboard armed it, so the "Add to…" menu opens too.
+  arm(withMenu) {
     this.ghost = makeGhost(this.colour());
     this.stage.layers.ui.add(this.ghost);
     this.button.setAttribute('aria-pressed', 'true');
     this.konva.container().style.cursor = 'copy';
-    this.menu.open();
+    if (withMenu) this.menu.open();
   }
 
   disarm() {
@@ -100,7 +101,10 @@ class NoteTool {
 
   wire() {
     const box = this.konva.container();
-    this.button.addEventListener('click', () => (this.ghost ? this.disarm() : this.arm()));
+    // A click with detail 0 came from Enter or Space, not a pointer.
+    this.button.addEventListener('click', (event) =>
+      this.ghost ? this.disarm() : this.arm(event.detail === 0),
+    );
     box.addEventListener('pointermove', (event) => this.follow(event));
     box.addEventListener('pointerleave', () => this.ghost?.visible(false));
     box.addEventListener('pointerdown', (event) => {

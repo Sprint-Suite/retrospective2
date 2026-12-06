@@ -68,7 +68,7 @@ export function wireColumnHeaders({ root, stage, onAdd, onExpand, online, canAdd
   };
 }
 
-// The menu under the Note tool's button. The tool opens and closes it with its own click;
+// The menu under the Note tool's button. The tool opens it when armed from the keyboard;
 // choosing column i runs onChoose(i); Escape runs onEscape.
 export function wireAddMenu({ button, menu, onChoose, onEscape }) {
   const set = (open) => {

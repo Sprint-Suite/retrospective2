@@ -353,19 +353,6 @@ test('acceptance (a): a create finishing under a dirty draft hands the lease bac
   assert.equal(held.notice, mod.HELD_MESSAGE);
 });
 
-test('the create message for a click at the board top-left passes the server schema', async () => {
-  const { sessionMessageSchema } = require('../schemas/ws');
-  const view = await import('../public/js/model/view.js');
-  const geometry = view.clampToBoard({ x: -90, y: -65, w: 180, h: 130 });
-  assert.ok(geometry.y >= view.HEADER_H);
-  const msg = mod.createMessage(geometry, 'b1');
-  assert.deepEqual(msg, { type: 'create', kind: 'note', ref: 'b1', ...geometry });
-  assert.equal(sessionMessageSchema.safeParse(msg).success, true);
-  const action = mod.createMessage(geometry, 'b2', 'action');
-  assert.equal(action.kind, 'action');
-  assert.equal(sessionMessageSchema.safeParse(action).success, true);
-});
-
 test('a forbidden refusal without a ref ends an edit on its item, Save disabled', () => {
   const editor = opened('mine');
   const msg = { type: 'refused', code: 'forbidden', itemId: 'i1' };

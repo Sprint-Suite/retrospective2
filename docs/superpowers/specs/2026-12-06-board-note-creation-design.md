@@ -111,10 +111,9 @@ real note replaces it.
   column edge, standard size). If the column is full of slots, below its lowest item. This is the
   client mirror of `items.actionSlot`; the server still validates geometry as it does today. The
   view pans to reveal the draft (`revealRect`) before the editor focuses.
-- **Global + Add note:** arming the tool (button press) also opens a small menu under the button,
-  "Add to…", with the four columns. Choosing one does exactly the per-column add. Clicking the
-  board places the draft where clicked, as today. Esc closes both. The ghost and column highlight
-  stay for pointer users.
+- **Global + Add note:** the "Add to…" menu (the four columns, each doing the per-column add) opens
+  only from the keyboard (Enter or Space); pointer users place with the ghost or use the column
+  buttons. Esc closes both.
 - Kind follows the column (`kindAt`), as today.
 
 ### Column header strip

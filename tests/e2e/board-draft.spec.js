@@ -109,6 +109,75 @@ test('a touch tap on Cancel discards a typed draft', async ({ browser }) => {
   expect(await serverItems(links)).toEqual([]);
 });
 
+const inside = (inner, outer) =>
+  inner.y >= outer.y - 1 &&
+  inner.y + inner.height <= outer.y + outer.height + 1 &&
+  inner.x >= outer.x - 1 &&
+  inner.x + inner.width <= outer.x + outer.width + 1;
+
+test('a draft held open past the lease renewal sends nothing', async ({ page }) => {
+  const sent = [];
+  page.on('websocket', (ws) => ws.on('framesent', ({ payload }) => sent.push(payload)));
+  await openBoard(page, 'Draft held');
+  await page.clock.install();
+  await placeDraft(page);
+  await page.keyboard.type('held');
+  const before = sent.length;
+  await page.clock.runFor(25_000);
+  expect(sent.slice(before)).toEqual([]);
+  await expect(editorArea(page)).toHaveValue('held');
+});
+
+// The stage's box once the page's entrance motion has finished.
+async function settledStage(page) {
+  const stage = page.locator('#board-stage');
+  let before = null;
+  await expect
+    .poll(async () => {
+      const box = await stage.boundingBox();
+      const still = before !== null && box.y === before.y;
+      before = box;
+      return still;
+    })
+    .toBe(true);
+  return before;
+}
+
+for (const [label, zoomOuts] of [
+  ['at fit zoom', 0],
+  ['at zoom min', 4],
+]) {
+  test(`${label} a draft placed at the stage bottom shows Save and Cancel`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openBoard(page, `Draft foot ${label}`);
+    for (let i = 0; i < zoomOuts; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+    await expect(noteTool(page)).toBeEnabled();
+    await noteTool(page).click();
+    const stage = await settledStage(page);
+    const column = await toClient(page, START);
+    await page.mouse.click(column.x, stage.y + stage.height - 4);
+    await expect(editorArea(page)).toBeFocused();
+    for (const name of ['Save', 'Cancel']) {
+      const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+      expect(inside(box, stage), `${name} ${JSON.stringify(box)}`).toBe(true);
+    }
+  });
+}
+
+test('Cancel is disabled while a save is in flight', async ({ page }) => {
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((frame) => ws.send(frame));
+    ws.onMessage((frame) => JSON.parse(frame).text || server.send(frame));
+  });
+  await openBoard(page, 'Draft in flight');
+  await placeDraft(page);
+  await page.keyboard.type('pending');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+});
+
 // Passes the first texted create to the server, then cuts that socket before its reply.
 async function cutAfterCreate(page) {
   const route = { cut: false };
@@ -127,7 +196,9 @@ async function cutAfterCreate(page) {
   });
 }
 
-test('a save cut off before its reply warns, and blur then sends nothing', async ({ page }) => {
+test('a save cut off before its reply warns, blur sends nothing, Ctrl+Enter saves again', async ({
+  page,
+}) => {
   await cutAfterCreate(page);
   const links = await openBoard(page, 'Draft ambiguous');
   await placeDraft(page);
@@ -140,4 +211,10 @@ test('a save cut off before its reply warns, and blur then sends nothing', async
   await page.waitForTimeout(500);
   await expect(page.getByText(AMBIGUOUS)).toBeVisible();
   expect(await serverItems(links)).toHaveLength(1);
+
+  await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible();
+  await editorArea(page).focus();
+  await page.keyboard.press('Control+Enter');
+  await expect(editorArea(page)).toBeHidden();
+  await expect.poll(async () => (await serverItems(links)).length).toBe(2);
 });
