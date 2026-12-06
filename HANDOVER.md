@@ -1,10 +1,14 @@
 # Handover — Retro Whiteboard
 
-**Current position (2026-12-06):** The rebuild has been live on sprintretro.uk since 2026-12-04; `docs/deployment.md` records the cutover. The board layout redesign, story 1, merged as PR #22 (`fc10449`). It adds a board header with one Board options menu, a toolbar (+ Add note, the timer group, Tidy), a zoom footer, a collapsible Team panel that becomes a drawer below 1280 px, and participant ⋯ menus. It is front-end only and was deployed the same day with `git pull` (production at `1b3862b`); static changes need no restart. The PR body lists the Minors logged for it, and #21 is the pre-existing Remove-while-offline gap.
+**Current position (2026-12-06):** The rebuild has been live on sprintretro.uk since 2026-12-04; `docs/deployment.md` records the cutover. The board layout redesign is complete in code. Story 1 (layout, PR #22) is deployed. Story 2 (note creation, PR #24, `4d0b953`) is merged but **not deployed**. It changes the server, because `create` now takes optional `text`, so it needs `git pull` and a service restart, not only a pull. In story 2:
+- New notes are local drafts with Save and Cancel, and nothing is sent until they are saved.
+- Every column has "+ Add note" / "+ Add action" and "Expand" buttons in an HTML strip above the canvas.
+- Enter or Space on + Add note opens an "Add to…" column menu (keyboard only, by David's ruling).
+
+PR #24's body lists what was logged rather than fixed, and the judgement calls. #23 is a pre-existing Low (note text limit counts code points; zod unpinned). #21 is the Remove-while-offline gap.
 
 **Next:**
-- Check the live board at desktop, tablet (768–1279 px, drawer) and phone widths.
-- Story 2 of the redesign (per-column add, keyboard note placement, no empty note left on cancel). The brief is `docs/superpowers/specs/2026-12-06-board-ui-ux-handoff.md`; story 1's spec records the split. The empty-note fix touches the WebSocket protocol, so design it with David.
+- Deploy #24 to production (pull, then restart the service), then check the live board at desktop, tablet (768–1279 px, drawer) and phone widths, including a real iPad.
 - Still open from 2026-12-04:
   - the PR #7/#8 manual-check rows;
   - whether `feature/scrum-poker-handover` moves to the Scrum Poker repo;
@@ -12,7 +16,7 @@
 
 Local dev runs as `retrospective.service` on port 3001.
 
-**Read first:** specs `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` and `2026-12-06-board-layout-design.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
+**Read first:** specs `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md`, `2026-12-06-board-layout-design.md` and `2026-12-06-board-note-creation-design.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
 **Protocol facts:** Facilitator-only routes go through `requireFacilitator` (`lib/ws/routeKit.js`), which re-reads the role from the database. Export and delete are `lib/ws/exportRoutes.js`; `buildExport` (`lib/exportData.js`) is the single source for every export format. Secrets leave the server only through `sendSecrets` (`lib/ws/linkRoutes.js`).
 
@@ -56,7 +60,6 @@ Stage 3 client:
 - `beforeunload` is always registered (Firefox bfcache).
 - The ref label overlaps full notes.
 - A two-finger touch with the Note tool armed can place a note.
-- Re-arming the Note tool before the first `item_created` leaves the first note empty.
 - A refused delete gives no feedback.
 - e2e helper duplication.
 
