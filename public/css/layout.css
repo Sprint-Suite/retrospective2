@@ -1,0 +1,16 @@
+/* Board page layout: board header, Board options menu. */
+.shell .sh-banner {
+  align-items: center;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--lp-border);
+}
+.shell #facilitator-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.shell .fc-menu hr {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--lp-border);
+}

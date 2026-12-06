@@ -88,7 +88,9 @@ test('a failed copy after Regenerate points to Copy facilitator link', async ({
   await (await menuItem(page, 'Regenerate facilitator link')).click();
   await confirmIn(page, 'Regenerate');
   await expect(
-    page.getByText('New facilitator link ready. Use Copy facilitator link in the ⋯ menu.'),
+    page.getByText(
+      'New facilitator link ready. Use Copy facilitator link in the Board options menu.',
+    ),
   ).toBeVisible();
 });
 
@@ -246,7 +248,7 @@ test('never a dead link: a facilitator away while another is removed returns wit
   const back = await context.newPage();
   await back.goto(links.boardPath);
   await expect(teamMember(back, 'Cat')).toContainText('Facilitator');
-  await back.getByRole('button', { name: 'More facilitator actions' }).click();
+  await back.getByRole('button', { name: 'Board options' }).click();
   await expect(back.getByRole('menuitem', { name: 'Regenerate facilitator link' })).toBeVisible();
   await expect(back.getByRole('menuitem', { name: 'Copy facilitator link' })).toBeHidden();
 });

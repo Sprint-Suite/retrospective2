@@ -71,7 +71,7 @@ async function confirmIn(page, label) {
 }
 
 async function menuItem(page, name) {
-  await page.getByRole('button', { name: 'More facilitator actions' }).click();
+  await page.getByRole('button', { name: 'Board options' }).click();
   return page.getByRole('menuitem', { name });
 }
 

@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="/css/board.css" />
     <link rel="stylesheet" href="/css/canvas.css" />
     <link rel="stylesheet" href="/css/facilitator.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
   </head>
 
   <body class="ins shell" data-app="retro">
@@ -82,7 +83,7 @@
       <div id="board-view" class="sh-board" hidden>
         <section class="sh-banner" aria-labelledby="board-title">
           <div>
-            <h1 id="board-title"></h1>
+            <h1 id="board-title" tabindex="-1"></h1>
             <p id="board-expiry" class="sh-sub"></p>
           </div>
           <div class="sh-actions fc-bar">
@@ -149,25 +150,28 @@
             </div>
             <div id="facilitator-actions" class="sh-actions" hidden>
               <button id="tidy-button" class="lp-btn-outline" type="button">Tidy</button>
-              <button id="invite-button" class="lp-btn-outline" type="button" hidden>Invite</button>
               <span id="links-unsupported" class="fc-note" hidden>
                 Sharing links needs a newer browser.
               </span>
+              <button id="invite-button" class="lp-btn-outline" type="button" hidden>Invite</button>
               <button id="share-button" class="lp-btn-outline" type="button" hidden>
                 Share new link
               </button>
               <div class="fc-more">
                 <button
-                  id="export-button"
-                  class="lp-btn-outline"
+                  id="board-options-button"
+                  class="lp-btn-outline fc-icon"
                   type="button"
+                  aria-label="Board options"
+                  title="Board options"
+                  data-tip="Board options"
                   aria-haspopup="menu"
                   aria-expanded="false"
-                  aria-controls="export-menu"
+                  aria-controls="board-options-menu"
                 >
-                  Export
+                  ⋯
                 </button>
-                <div id="export-menu" class="fc-menu" role="menu" hidden>
+                <div id="board-options-menu" class="fc-menu" role="menu" hidden>
                   <button type="button" role="menuitem" data-format="csv">Download CSV</button>
                   <button type="button" role="menuitem" data-format="activity_csv">
                     Download activity CSV
@@ -176,21 +180,7 @@
                   <button id="confluence-button" type="button" role="menuitem">
                     Copy for Confluence
                   </button>
-                </div>
-              </div>
-              <div class="fc-more">
-                <button
-                  id="more-button"
-                  class="lp-btn-outline fc-icon"
-                  type="button"
-                  aria-label="More facilitator actions"
-                  aria-haspopup="menu"
-                  aria-expanded="false"
-                  aria-controls="more-menu"
-                >
-                  ⋯
-                </button>
-                <div id="more-menu" class="fc-menu" role="menu" hidden>
+                  <hr role="separator" />
                   <button id="lock-button" type="button" role="menuitem">Lock board</button>
                   <button id="issue-link-button" type="button" role="menuitem" hidden>
                     Issue new team link
@@ -201,6 +191,7 @@
                   <button id="regenerate-button" type="button" role="menuitem">
                     Regenerate facilitator link
                   </button>
+                  <hr role="separator" />
                   <button id="delete-board-button" type="button" role="menuitem">
                     Delete board…
                   </button>
