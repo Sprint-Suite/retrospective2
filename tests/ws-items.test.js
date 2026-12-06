@@ -89,6 +89,11 @@ test('create without text is unchanged: item_created then editing by the creator
   assert.equal(seen[0].by, a.id);
 });
 
+const notesCreated = () =>
+  env.db
+    .prepare("SELECT COALESCE(SUM(value), 0) AS n FROM counters WHERE name = 'notes_created'")
+    .get().n;
+
 test('create with text writes the text in one commit and holds no lease', async () => {
   const { board, a, b } = await room();
   const f = await joinBoard(env, board, { as: 'facilitator', name: 'Fay' });
@@ -99,6 +104,7 @@ test('create with text writes the text in one commit and holds no lease', async 
   assert.deepEqual(types(await collectUntil(b, 'activity')), ['activity']);
   assert.equal(item.text, 'hello');
   assert.equal(item.version, 1);
+  assert.equal(notesCreated(), 1);
   assert.equal(listActivity(env.db, board.id).filter((e) => e.kind === 'created').length, 1);
   await collectUntil(f, 'activity');
   f.send({ type: 'edit_save', itemId: item.id, version: item.version, text: 'by Fay', ref: 'f1' });

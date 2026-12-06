@@ -150,6 +150,7 @@ test('create, delete and restore each clear undo and broadcast the board', async
   const { f, m, seeded } = await room();
   const act = [
     { type: 'create', kind: 'note', x: 10, y: 10, w: 180, h: 130 },
+    { type: 'create', kind: 'note', x: 10, y: 10, w: 180, h: 130, text: 'typed' },
     { type: 'delete', itemId: seeded[0].id },
     { type: 'restore', itemId: seeded[0].id },
   ];
