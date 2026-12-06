@@ -132,17 +132,25 @@
   outline: 2px solid var(--lp-accent);
   outline-offset: 4px;
 }
-/* Beside the editor (under it, or above when under would leave the stage): a draft's Cancel and Save, then any notice. */
+/* Centred under the note, or above it when under would leave the stage: a draft's Cancel and Save, then any notice. */
 .cv .cv-editor-foot {
   position: absolute;
-  left: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: 4px;
 }
 .cv .cv-editor-actions {
   display: flex;
   gap: 6px;
+}
+.cv .cv-editor-actions .lp-btn-outline {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
 }
 .cv .cv-editor-actions[hidden] {
   display: none;

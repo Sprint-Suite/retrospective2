@@ -238,11 +238,13 @@ export class EditorOverlay {
     this.dom.foot.style.top = `${this.footTop(box)}px`;
   }
 
-  // Under the text box, or above it when below would leave the stage and above has room.
+  // Under the note, or above it when below would leave the stage and above has room.
   footTop(box) {
     const height = this.dom.foot.offsetHeight + NOTICE_GAP_PX;
-    const overflows = box.top + box.height + height > this.container.clientHeight;
-    return overflows && box.top >= height ? -height : box.height + NOTICE_GAP_PX;
+    const below = box.height + box.inset + NOTICE_GAP_PX;
+    const overflows = box.top + below + this.dom.foot.offsetHeight > this.container.clientHeight;
+    const above = -(height + box.inset);
+    return overflows && box.top + above >= 0 ? above : below;
   }
 
   startTimer() {

@@ -83,6 +83,7 @@ export function overlayBox(view, geometry) {
     top: at.y,
     width: box.width * s,
     height: box.height * s,
+    inset: (box.x - geometry.x) * s,
     fontSize: fontFor(geometry) * s,
   };
 }
