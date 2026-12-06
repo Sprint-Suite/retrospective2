@@ -12,7 +12,7 @@ const { joinByLink } = require('./helpers/wsClient');
 test.afterEach(closeContexts);
 
 const teamOpen = (page) => page.getByRole('button', { name: /^Team · / });
-const addNote = (page) => page.getByRole('button', { name: 'Add note' });
+const addNote = (page) => page.getByRole('button', { name: 'Add note', exact: true });
 const boardOptions = (page) => page.getByRole('button', { name: 'Board options' });
 
 async function drawerBoard(page, baseURL, boardName) {

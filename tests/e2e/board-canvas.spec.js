@@ -10,7 +10,7 @@ async function openBoard(page, boardName) {
   await page.waitForFunction(() => window.retroBoard !== undefined);
 }
 
-test('the canvas shows the four column titles', async ({ page }) => {
+test('the board shows the four column titles', async ({ page }) => {
   await openBoard(page, 'Canvas titles');
   expect(await page.evaluate(() => window.retroBoard.columns())).toEqual([
     'Keep Doing',
@@ -41,11 +41,9 @@ test('Esc returns to fit width after zooming', async ({ page }) => {
   expect((await view(page)).x).toBe(0);
 });
 
-test('the Focus control on a header fills the width with that column', async ({ page }) => {
+test('Expand on a column header fills the width with that column', async ({ page }) => {
   await openBoard(page, 'Canvas focus');
-  const box = await page.locator('#board-stage').boundingBox();
-  const { scale } = await view(page);
-  await page.mouse.click(box.x + (400 - 16 - 16) * scale, box.y + 28 * scale);
+  await page.getByRole('button', { name: 'Expand Keep Doing' }).click();
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(2);
 });
 
@@ -311,7 +309,7 @@ test('under reduced motion a remote drag jumps straight to each update', async (
 });
 
 async function armNoteTool(page) {
-  const tool = page.getByRole('button', { name: 'Add note' });
+  const tool = page.getByRole('button', { name: 'Add note', exact: true });
   await expect(tool).toBeEnabled();
   await tool.click();
   await expect(tool).toHaveAttribute('aria-pressed', 'true');
@@ -343,7 +341,8 @@ test('a click at the very top of the board lands below the header and keeps the 
 }) => {
   await openBoard(page, 'Canvas note top');
   await armNoteTool(page);
-  const at = await boardToPage(page, 20, 2);
+  // Clear of the Add to menu, which opens over the top-left of the board.
+  const at = await boardToPage(page, 500, 2);
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
   await page.keyboard.type('still here');
@@ -373,7 +372,7 @@ test('with a dirty draft the Note button is disabled', async ({ page }) => {
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
   await page.keyboard.type('draft');
-  const tool = page.getByRole('button', { name: 'Add note' });
+  const tool = page.getByRole('button', { name: 'Add note', exact: true });
   await expect(tool).toBeDisabled();
   await expect(tool).toHaveAttribute('title', 'Finish your current note first');
 });

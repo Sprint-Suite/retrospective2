@@ -157,10 +157,26 @@
                   class="lp-btn-primary"
                   type="button"
                   aria-pressed="false"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="add-menu"
                   disabled
                 >
                   <span aria-hidden="true">+</span> Add note
                 </button>
+                <div
+                  id="add-menu"
+                  class="fc-menu sh-add-menu"
+                  role="menu"
+                  aria-label="Add to…"
+                  hidden
+                >
+                  <p class="sh-add-menu__title" aria-hidden="true">Add to…</p>
+                  <button type="button" role="menuitem">Keep Doing</button>
+                  <button type="button" role="menuitem">Stop Doing</button>
+                  <button type="button" role="menuitem">Start Doing</button>
+                  <button type="button" role="menuitem">Actions</button>
+                </div>
               </div>
               <div class="sh-toolbar__timer">
                 <div id="timer" class="fc-timer">
@@ -237,6 +253,7 @@
               </div>
             </div>
             <section id="board-canvas" class="cv" aria-label="Board">
+              <div id="column-headers" class="cv-heads"></div>
               <div id="board-stage" class="cv-stage"></div>
               <p class="cv-note">
                 The board is drawn on a canvas, so it can't yet be used with a keyboard or screen

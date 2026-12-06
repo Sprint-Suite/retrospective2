@@ -11,9 +11,11 @@ import {
 import { showToast } from '../ui.js';
 import { kindAt, withLinkedActions } from '../model/actions.js';
 import { changedIds } from '../model/diff.js';
+import { columnSlot } from '../model/slot.js';
 import { refOf } from '../model/style.js';
 import { boardHeight, focusColumn, revealRect, scaleOf, toScreen } from '../model/view.js';
 import { FULL_MESSAGE, actionProbe, createActionControls } from './action-controls.js';
+import { wireAddMenu, wireColumnHeaders } from './column-headers.js';
 import { drawColumns } from './columns.js';
 import { createDraftCard } from './draft-card.js';
 import { EditorOverlay } from './editor-overlay.js';
@@ -34,6 +36,7 @@ let interaction = null;
 let overlay = null;
 let refs = 0;
 let tool = null;
+let headers = null;
 let menu = null;
 let actions = null;
 const restores = new Set();
@@ -120,6 +123,19 @@ const place = (geometry) =>
     returnFocus: document.getElementById('note-tool'),
   });
 
+// A draft in the first free slot of column index; focus returns to `from` when it closes.
+function addTo(index, from) {
+  tool.disarm();
+  const geometry = columnSlot(Object.values(session.state.items), index);
+  startDraft({ kind: kindAt(geometry), geometry, returnFocus: from });
+}
+
+function expand(index) {
+  const { stage, container } = board;
+  const size = { width: container.clientWidth, height: container.clientHeight };
+  stage.setView(focusColumn(stage.getView(), index, size, stage.boardHeight()), { animate: true });
+}
+
 function restore(itemId) {
   const ref = newRef();
   restores.add(ref);
@@ -136,6 +152,7 @@ function refreshControls() {
   renderPanel();
   menu?.refresh();
   tool?.refresh();
+  headers?.refresh();
   actions?.repaint();
 }
 
@@ -207,6 +224,7 @@ function makeOverlay(container, stage, notes) {
     changed: () => {
       paintDraft(editor.editor);
       tool?.refresh();
+      headers?.refresh();
     },
   });
   stage.onViewChange((view) => editor.onView(view));
@@ -220,13 +238,13 @@ function makeOverlay(container, stage, notes) {
 }
 
 // Read-only: rendered results only.
-function makeProbe(stage, columns) {
+function makeProbe(stage) {
   return {
     view() {
       const { zoom, x, y } = stage.getView();
       return { scale: scaleOf(stage.getView()), zoom, x, y };
     },
-    columns: () => columns.titles(),
+    columns: () => headers.titles(),
     rect: rectOf,
     label: (ref) => bodyOf(ref)?.text() ?? null,
     font: (ref) => bodyOf(ref)?.fontSize() ?? null,
@@ -258,33 +276,43 @@ function wireGestures({ stage, notes, columns, container }) {
   });
 }
 
+// The Note tool with its "Add to…" menu, and the column headers' add and expand buttons.
+function wireCreation({ stage, columns }) {
+  const button = document.getElementById('note-tool');
+  const online = () => canMutate(session.state);
+  const canCreate = () => overlay.canCreate();
+  const menu = wireAddMenu({
+    button,
+    menu: document.getElementById('add-menu'),
+    onChoose: (index) => addTo(index, button),
+    onEscape: () => {
+      tool.disarm();
+      button.focus();
+    },
+  });
+  tool = wireNoteTool({
+    ...{ stage, columns, button, menu, canCreate, online },
+    ...{ colour: myColour, onPlace: place },
+  });
+  headers = wireColumnHeaders({
+    ...{ stage, online, canAdd: canCreate, onAdd: addTo, onExpand: expand },
+    root: document.getElementById('column-headers'),
+  });
+}
+
 function build() {
   const container = document.getElementById('board-stage');
   const stage = createStage(container);
-  const focus = (index) => {
-    const size = { width: container.clientWidth, height: container.clientHeight };
-    stage.setView(focusColumn(stage.getView(), index, size, stage.boardHeight()), {
-      animate: true,
-    });
-  };
-  const columns = drawColumns(stage.layers.bg, { onFocus: focus });
+  const columns = drawColumns(stage.layers.bg);
   const notes = new NoteLayer(stage.layers, { person: personOf });
   board = { stage, columns, notes, container, height: null };
   wireToolbar(stage, container);
   overlay = makeOverlay(container, stage, notes);
   wireGestures(board);
   menu = makeMenu(container, stage, notes);
-  tool = wireNoteTool({
-    stage,
-    columns,
-    button: document.getElementById('note-tool'),
-    canCreate: () => overlay.canCreate(),
-    online: () => canMutate(session.state),
-    colour: myColour,
-    onPlace: place,
-  });
+  wireCreation(board);
   window.addEventListener('beforeunload', guardUnload);
-  window.retroBoard = makeProbe(stage, columns);
+  window.retroBoard = makeProbe(stage);
   render(null, false);
 }
 

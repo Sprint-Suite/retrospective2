@@ -85,7 +85,7 @@ const boardToPage = async (page, x, y) => {
 
 test('tap Note, then tap the board, opens a draft that saves where tapped', async ({ page }) => {
   await openBoard(page);
-  const tool = page.getByRole('button', { name: 'Add note' });
+  const tool = page.getByRole('button', { name: 'Add note', exact: true });
   await tool.tap();
   await expect(tool).toHaveAttribute('aria-pressed', 'true');
   const at = await boardToPage(page, 500, 300);

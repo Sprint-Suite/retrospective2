@@ -11,6 +11,12 @@ const { w: WIDTH, h: HEIGHT } = BOARD.standard;
 
 const columnIndex = (geometry) => BOARD.columns.indexOf(columnOf(geometry));
 
+// Disabled and title for a control that starts a new note.
+export function addControlState(online, canCreate) {
+  const allowed = online && canCreate;
+  return { disabled: !allowed, title: online ? (allowed ? '' : BLOCKED_TITLE) : OFFLINE_TITLE };
+}
+
 function makeGhost(colour) {
   return new Konva.Rect({
     ...GHOST,
@@ -27,9 +33,9 @@ function makeGhost(colour) {
 
 class NoteTool {
   // stage is the stage API; colour() is the author's colour; onPlace(geometry) sends the create;
-  // online() is false between a disconnect and the next welcome.
-  constructor({ stage, button, columns, canCreate, online, colour, onPlace }) {
-    Object.assign(this, { stage, button, columns, canCreate, online, colour, onPlace });
+  // online() is false between a disconnect and the next welcome; menu opens with the tool.
+  constructor({ stage, button, menu, columns, canCreate, online, colour, onPlace }) {
+    Object.assign(this, { stage, button, menu, columns, canCreate, online, colour, onPlace });
     this.konva = stage.stage;
     this.ghost = null;
     this.down = null;
@@ -40,9 +46,11 @@ class NoteTool {
     this.stage.layers.ui.add(this.ghost);
     this.button.setAttribute('aria-pressed', 'true');
     this.konva.container().style.cursor = 'copy';
+    this.menu.open();
   }
 
   disarm() {
+    this.menu.close();
     this.ghost?.destroy();
     this.ghost = null;
     this.columns.highlight(null);
@@ -76,11 +84,9 @@ class NoteTool {
   }
 
   refresh() {
-    const online = this.online();
-    const allowed = online && this.canCreate();
-    this.button.disabled = !allowed;
-    this.button.title = online ? (allowed ? '' : BLOCKED_TITLE) : OFFLINE_TITLE;
-    if (!allowed && this.ghost) this.disarm();
+    const { disabled, title } = addControlState(this.online(), this.canCreate());
+    Object.assign(this.button, { disabled, title });
+    if (disabled && this.ghost) this.disarm();
   }
 
   // Capture phase, so an armed tool takes Esc before the board's fit-width handler. Esc in

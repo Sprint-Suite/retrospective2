@@ -135,7 +135,7 @@ test('toolbar order is Add note, timer, Tidy board, left to right', async ({ pag
   await facilitatorBoard(page, baseURL, 'Toolbar order');
   const xs = [];
   for (const control of [
-    page.getByRole('button', { name: 'Add note' }),
+    page.getByRole('button', { name: 'Add note', exact: true }),
     page.locator('#timer'),
     page.getByRole('button', { name: 'Tidy board' }),
   ]) {
@@ -164,7 +164,7 @@ test('a member at 390 px reaches Add note, the clock, the bell and Team, and no 
   await ben.setViewportSize({ width: 390, height: 844 });
 
   for (const control of [
-    ben.getByRole('button', { name: 'Add note' }),
+    ben.getByRole('button', { name: 'Add note', exact: true }),
     ben.getByRole('timer'),
     ben.getByRole('button', { name: 'Mute the timer chime' }),
     ben.getByRole('button', { name: 'Team · 2 online' }),

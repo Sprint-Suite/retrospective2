@@ -45,8 +45,9 @@ test('Download CSV saves <slug>-<date>.csv starting with the header row', async 
 });
 
 async function addNote(page, text) {
-  await page.getByRole('button', { name: 'Add note' }).click();
-  const point = await toClient(page, { x: 40, y: 150 });
+  await page.getByRole('button', { name: 'Add note', exact: true }).click();
+  // Clear of the Add to menu, which opens over the top-left of the board.
+  const point = await toClient(page, { x: 500, y: 150 });
   await page.mouse.click(point.x, point.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();
   await page.keyboard.type(text);
