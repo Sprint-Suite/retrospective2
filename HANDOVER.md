@@ -1,19 +1,25 @@
-# Handover — Retro Whiteboard rebuild
+# Handover — Retro Whiteboard
 
-**Current position (2026-12-04):** The rebuild is live on sprintretro.uk. Stage 5 merged as PR #9, the click-away and timer-form fixes as PR #10, and the Apache deployment guide as PR #11. The cutover ran the same day, and David then had all the old app's data and the cutover backups deleted from the box (no rollback kept); `docs/deployment.md` records what was removed.
+**Current position (2026-12-06):** The rebuild has been live on sprintretro.uk since 2026-12-04; `docs/deployment.md` records the cutover. The board layout redesign, story 1, merged as PR #22 (`fc10449`). It adds a board header with one Board options menu, a toolbar (+ Add note, the timer group, Tidy), a zoom footer, a collapsible Team panel that becomes a drawer below 1280 px, and participant ⋯ menus. It is front-end only and **not yet deployed**: production was last recorded at `275b1dd`, before PR #20 (the free tools band) as well, so check `git log -1` on the box. Static changes deploy with `git pull` alone, no restart. The PR body lists the Minors logged for it, and #21 is the pre-existing Remove-while-offline gap.
 
-SEO basics followed as PR #15 and #16: favicon set, Open Graph share card (`public/og-image.png`), canonical tags, `sitemap.xml` (submitted to Search Console), and a "how it works / what is a retrospective" section on the landing page. The landing copy states export formats and expiry rules; keep it in step with `lib/ws/exportRoutes.js` and `lib/boards.js`.
+**Next:**
+- Deploy PR #22 and check the board at desktop, tablet and phone widths.
+- Story 2 of the redesign (per-column add, keyboard note placement, no empty note left on cancel). The brief is `docs/superpowers/specs/2026-12-06-board-ui-ux-handoff.md`; story 1's spec records the split. The empty-note fix touches the WebSocket protocol, so design it with David.
+- Still open from 2026-12-04:
+  - the PR #7/#8 manual-check rows;
+  - whether `feature/scrum-poker-handover` moves to the Scrum Poker repo;
+  - optionally, Apache compression and static caching.
 
-**Next:** Run the PR #7/#8 manual-check rows. Decide whether the unmerged `feature/scrum-poker-handover` branch (Scrum Poker notes) moves to the Scrum Poker repo; `spike/konva-feasibility` is the other kept branch, all others were deleted. Old-app leftovers (dragula, the old Signal-based theme sync scripts, session log, Scrum Poker key-rotation note) are archived in `~/suite-archive/retrospective/old-app-2026-12-04/`. Optional: Apache compression and static caching (CSS is served uncompressed with `max-age=0`). Production is at `275b1dd` (any later `main` commits are docs only); static-file changes deploy with `git pull` alone, no restart. Local dev runs as `retrospective.service` on port 3001 from `~/.config/retrospective/.env`.
+Local dev runs as `retrospective.service` on port 3001.
 
-**Read first:** spec `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
+**Read first:** specs `docs/superpowers/specs/2026-12-03-retro-whiteboard-design.md` and `2026-12-06-board-layout-design.md` · `docs/deployment.md` · debates `docs/debates/` · `.tagteam.json` (maxRounds 5).
 
 **Protocol facts:** Facilitator-only routes go through `requireFacilitator` (`lib/ws/routeKit.js`), which re-reads the role from the database. Export and delete are `lib/ws/exportRoutes.js`; `buildExport` (`lib/exportData.js`) is the single source for every export format. Secrets leave the server only through `sendSecrets` (`lib/ws/linkRoutes.js`).
 
 ## Logged, no deadline
 
 Stage 5:
-- Export: an open Export menu stays live after a disconnect (Copy waits until the next disconnect); a disconnect during a download is silent; the 1 s per-board gate can briefly block a second facilitator.
+- Export: a disconnect during a download is silent; the 1 s per-board gate can briefly block a second facilitator.
 - `deleteNow` has no guard for a missing board name (the server still checks the name).
 - `facilitator.js` `wire()` is near 30 lines.
 - Tests: the ws-delete "never answers close" test exercises the flush path, not the fallback timer; the busy-checkpoint sweep test waits about 5 s; Activity CSV `moved` shows raw column keys.
