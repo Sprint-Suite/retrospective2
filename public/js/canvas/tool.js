@@ -83,9 +83,11 @@ class NoteTool {
     if (!allowed && this.ghost) this.disarm();
   }
 
-  // Capture phase, so an armed tool takes Esc before the board's fit-width handler.
+  // Capture phase, so an armed tool takes Esc before the board's fit-width handler. Esc in
+  // the Team drawer or a menu belongs to them.
   onKey(event) {
     if (event.key !== 'Escape' || !this.ghost) return;
+    if (event.target.closest?.('#team-panel.is-drawer, [role="menu"]')) return;
     event.stopPropagation();
     this.disarm();
   }

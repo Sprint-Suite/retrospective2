@@ -7,6 +7,8 @@ export default [
       'spike/**',
       'docs/**',
       'coverage/**',
+      'test-results/**',
+      'playwright-report/**',
       '.superpowers/**',
       'node_modules/**',
       'vendor/**',

@@ -4,7 +4,7 @@ const { closeContexts, joinAs, facilitatorBoard } = require('./helpers/boards');
 test.afterEach(closeContexts);
 
 async function openDelete(page) {
-  await page.getByRole('button', { name: 'More facilitator actions' }).click();
+  await page.getByRole('button', { name: 'Board options' }).click();
   await page.getByRole('menuitem', { name: 'Delete board…' }).click();
   return page.getByRole('dialog');
 }

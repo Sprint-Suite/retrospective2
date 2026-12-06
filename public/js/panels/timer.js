@@ -1,4 +1,4 @@
-// The shared countdown in the banner. Everyone sees the clock and the mute toggle; a
+// The shared countdown in the toolbar. Everyone sees the clock and the mute toggle; a
 // facilitator also gets the controls and can click the time to set a new length.
 import { canMutate, isFacilitator } from '../board-state.js';
 import { formatClock, parseClock, remainingMs, shouldChime, timerPhase } from '../model/timer.js';
@@ -8,6 +8,10 @@ const MUTE_KEY = 'retro.mute';
 const CHIME = '/sounds/timer-complete.wav';
 const SHOWN_BY = new Set(['welcome', 'board', 'team', 'disconnected']);
 const RANGE_ERROR = 'Enter a time from 0:10 to 60:00, like 5:00';
+const TOGGLE = {
+  start: { icon: '▶', text: 'Start', label: 'Start timer' },
+  pause: { icon: '⏸', text: 'Pause', label: 'Pause timer' },
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,6 +45,8 @@ const dom = () => ({
   error: $('timer-error'),
   controls: $('timer-controls'),
   toggle: $('timer-toggle'),
+  toggleIcon: document.querySelector('#timer-toggle .fc-toggle__icon'),
+  toggleText: document.querySelector('#timer-toggle .fc-toggle__text'),
   reset: $('timer-reset'),
   add: $('timer-add'),
   mute: $('timer-mute'),
@@ -128,18 +134,28 @@ class TimerPanel {
     display.hidden = facilitator;
     edit.hidden = !facilitator || !this.dom.form.hidden;
     controls.hidden = !facilitator;
-    toggle.textContent = running ? '⏸' : '▶';
-    toggle.setAttribute('aria-label', running ? 'Pause timer' : 'Start timer');
+    this.paintToggle(running ? TOGGLE.pause : TOGGLE.start);
     const offline = !canMutate(this.state);
     [toggle, reset, add, edit].forEach((button) => {
       button.disabled = offline;
     });
   }
 
+  paintToggle({ icon, text, label }) {
+    const { toggle, toggleIcon, toggleText } = this.dom;
+    toggleIcon.textContent = icon;
+    toggleText.textContent = text;
+    toggle.setAttribute('aria-label', label);
+  }
+
+  // The accessible name stays "Mute the timer chime"; aria-pressed carries the state.
   renderMute() {
     const { mute } = this.dom;
+    const tip = this.muted ? 'Unmute the timer chime' : 'Mute the timer chime';
     mute.textContent = this.muted ? '🔕' : '🔔';
     mute.setAttribute('aria-pressed', String(this.muted));
+    mute.title = tip;
+    mute.dataset.tip = tip;
   }
 
   openForm() {
@@ -152,12 +168,15 @@ class TimerPanel {
     input.select();
   }
 
+  // Focus returns to the time button when the form had it, so keyboard users stay in the toolbar.
   closeForm() {
-    const { form, error } = this.dom;
+    const { form, error, edit } = this.dom;
     if (form.hidden) return;
+    const hadFocus = form.contains(document.activeElement);
     form.hidden = true;
     error.hidden = true;
     this.render();
+    if (hadFocus && !edit.hidden) edit.focus();
   }
 
   submit() {

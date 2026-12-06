@@ -7,6 +7,7 @@ const {
   clipboard,
   confirmIn,
   menuItem,
+  removeMember,
 } = require('./helpers/boards');
 const { joinByLink } = require('./helpers/wsClient');
 
@@ -26,13 +27,13 @@ test('a member sees the clock but no timer controls, Tidy or Remove', async ({
 
   await expect(ben.locator('#timer-display')).toHaveText('05:00');
   await expect(ben.getByRole('button', { name: 'Start timer' })).toBeHidden();
-  await expect(ben.getByRole('button', { name: 'Tidy' })).toBeHidden();
-  await expect(ben.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+  await expect(ben.getByRole('button', { name: 'Tidy board' })).toBeHidden();
+  await expect(ben.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
 
   await expect(page.getByRole('button', { name: 'Start timer' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tidy' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove Ben' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove Ann' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tidy board' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Actions for Ben' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Actions for Ann' })).toHaveCount(0);
 });
 
 test('the facilitator starts the timer and another browser shows the same time', async ({
@@ -132,7 +133,7 @@ test('Remove closes the other browser onto the removed screen', async ({
   const links = await facilitatorBoard(page, baseURL, 'Remove');
   const ben = await joinAs(browser, baseURL, links.teamLink, 'Ben');
 
-  await page.getByRole('button', { name: 'Remove Ben' }).click();
+  await removeMember(page, 'Ben');
   await expect(page.getByRole('dialog')).toContainText('Remove Ben?');
   await expect(page.getByRole('dialog')).toContainText(
     'Ben is disconnected and their link stops working. Their notes stay. ' +
@@ -252,7 +253,7 @@ test('Tidy staggers the flight: the second note starts after the first', async (
     };
     tick();
   });
-  await page.getByRole('button', { name: 'Tidy' }).click();
+  await page.getByRole('button', { name: 'Tidy board' }).click();
   await expect.poll(() => probe(page, 'geometry', '#2')).toEqual(SLOT_TWO);
   const moves = await page.evaluate(() => window.firstMoves);
   expect(moves.two - moves.one).toBeGreaterThanOrEqual(15);
@@ -262,7 +263,7 @@ test('Tidy staggers the flight: the second note starts after the first', async (
 test('under reduced motion Tidy puts notes on their slots at once', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const cat = await untidyBoard(page, baseURL, 'Tidy reduced');
-  await page.getByRole('button', { name: 'Tidy' }).click();
+  await page.getByRole('button', { name: 'Tidy board' }).click();
   await expect.poll(() => probe(page, 'geometry', '#2'), { timeout: 400 }).toEqual(SLOT_TWO);
   expect(await probe(page, 'geometry', '#1')).toEqual(SLOT_ONE);
   cat.close();

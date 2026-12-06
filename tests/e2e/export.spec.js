@@ -8,7 +8,7 @@ test.afterEach(closeContexts);
 const HEADER = 'Type,#,Column,Text,Author,Owner,Linked notes,Created';
 
 async function exportItem(page, name) {
-  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('button', { name: 'Board options' }).click();
   return page.getByRole('menuitem', { name, exact: true });
 }
 
@@ -19,12 +19,16 @@ const clipboardHtml = (page) =>
     return (await item.getType('text/html')).text();
   });
 
-test('the facilitator sees Export; a member does not', async ({ page, browser, baseURL }) => {
+test('the facilitator sees the export items; a member does not', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
   const links = await facilitatorBoard(page, baseURL, 'Export view');
   const ben = await joinAs(browser, baseURL, links.teamLink, 'Ben');
 
-  await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
-  await expect(ben.getByRole('button', { name: 'Export' })).toBeHidden();
+  await expect(await exportItem(page, 'Download CSV')).toBeVisible();
+  await expect(ben.getByRole('button', { name: 'Board options' })).toBeHidden();
 });
 
 test('Download CSV saves <slug>-<date>.csv starting with the header row', async ({
@@ -41,7 +45,7 @@ test('Download CSV saves <slug>-<date>.csv starting with the header row', async 
 });
 
 async function addNote(page, text) {
-  await page.getByRole('button', { name: 'Note', exact: true }).click();
+  await page.getByRole('button', { name: 'Add note' }).click();
   const point = await toClient(page, { x: 40, y: 150 });
   await page.mouse.click(point.x, point.y);
   await expect(page.locator('.cv-editor textarea')).toBeFocused();

@@ -1,8 +1,9 @@
-// The facilitator's banner controls: Tidy / Undo tidy, Invite or Share new link, and the ⋯
-// menu (Lock board or Issue new team link, Copy facilitator link, Regenerate facilitator
-// link), plus Remove on Team rows. Invite shows whenever this browser holds a proven team
-// link; Share new link only on a locked board without one. The server is the authority on
-// the role; these are hidden from everyone else.
+// The facilitator's controls: Tidy board / Undo tidy in the toolbar, Invite or Share new
+// link in the board header, the link items in Board options (Lock board or Issue new team
+// link, Copy facilitator link, Regenerate facilitator link, Delete board), and Remove on
+// Team rows. Invite shows whenever this browser holds a proven team link; Share new link
+// only on a locked board without one. The server is the authority on the role; these are
+// hidden from everyone else.
 // Link secrets belong to the shell: `links()` says which links are proven current,
 // copyInvite / copyFacilitator copy them, teamGen() is the generation a share must name,
 // onStaleShare(linkGen) records the generations a `stale` refusal reports, and settled()
@@ -12,7 +13,6 @@ import { canMutate, isFacilitator } from '../board-state.js';
 import { linkControls } from '../model/links.js';
 import { showToast } from '../ui.js';
 import { confirmDialog } from './confirm.js';
-import { popupMenu } from './menu.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const REFUSALS = {
@@ -28,7 +28,8 @@ const REFUSALS = {
 // A copy outside a click may be refused (Safari, iPad); Invite is shown by then, so it
 // copies the same link inside its own click.
 const SHARED = ['New team link copied', 'New team link ready. Press Invite to copy it.'];
-const REGENERATED_UNCOPIED = 'New facilitator link ready. Use Copy facilitator link in the ⋯ menu.';
+const REGENERATED_UNCOPIED =
+  'New facilitator link ready. Use Copy facilitator link in the Board options menu.';
 const STALE_SHARE = 'Another facilitator just issued a new team link.';
 const STALE_NEXT = {
   invite: 'Press Invite to copy it.',
@@ -55,13 +56,32 @@ const DELETE_BODY =
 
 const $ = (id) => document.getElementById(id);
 
+// Facilitator-only controls. One disabled or hidden while focused (a disconnect, or the
+// reconnect after a demotion) drops focus to the page, so it moves to the board title.
+const FACILITATOR_ONLY = [
+  'facilitator-actions',
+  'tidy-button',
+  'timer-edit',
+  'timer-form',
+  'timer-controls',
+];
+const unusable = (node) => node.disabled || node.getClientRects().length === 0;
+
+function keepFocusOnBoard() {
+  document.addEventListener('focusout', (event) => {
+    const { target } = event;
+    if (event.relatedTarget || !FACILITATOR_ONLY.some((id) => $(id).contains(target))) return;
+    queueMicrotask(() => {
+      if (document.activeElement === document.body && unusable(target)) $('board-title').focus();
+    });
+  });
+}
+
 const dom = () => ({
   root: $('facilitator-actions'),
   tidy: $('tidy-button'),
   invite: $('invite-button'),
   share: $('share-button'),
-  more: $('more-button'),
-  menu: $('more-menu'),
   lock: $('lock-button'),
   issue: $('issue-link-button'),
   unsupported: $('links-unsupported'),
@@ -80,19 +100,7 @@ class FacilitatorPanel {
   }
 
   wire() {
-    const {
-      tidy,
-      invite,
-      share,
-      more,
-      menu,
-      lock,
-      issue,
-      copyFacilitator,
-      regenerate,
-      deleteBoard,
-    } = this.dom;
-    this.menu = popupMenu(more, menu);
+    const { tidy, invite, share, lock, issue, copyFacilitator, regenerate, deleteBoard } = this.dom;
     tidy.addEventListener('click', () => {
       this.request(this.state.board.tidyUndo ? 'untidy' : 'tidy');
     });
@@ -152,7 +160,7 @@ class FacilitatorPanel {
   }
 
   closeMenu() {
-    this.menu.close();
+    this.options.close();
   }
 
   update(state, msg) {
@@ -198,9 +206,10 @@ class FacilitatorPanel {
     const shown = isFacilitator(state);
     const { root, tidy, lock, unsupported } = this.dom;
     root.hidden = !shown;
+    tidy.hidden = !shown;
     if (!shown) this.closeMenu();
     const { locked, tidyUndo } = state.board;
-    tidy.textContent = tidyUndo ? 'Undo tidy' : 'Tidy';
+    tidy.textContent = tidyUndo ? 'Undo tidy' : 'Tidy board';
     lock.hidden = locked;
     unsupported.hidden = this.linksSupported;
     const visible = linkControls({ supported: this.linksSupported, locked, usable: this.links() });
@@ -209,13 +218,15 @@ class FacilitatorPanel {
     Object.values(this.dom).forEach((node) => {
       if (node instanceof HTMLButtonElement) node.disabled = offline;
     });
+    this.options.setDisabled(offline);
   }
 }
 
 // options: { send, onBoardState, links, copyInvite, copyFacilitator, teamGen, onStaleShare,
-//   settled, linksSupported }
+//   settled, linksSupported, options } where options is the Board options handle.
 export function wireFacilitator(options) {
   const panel = new FacilitatorPanel(options);
+  keepFocusOnBoard();
   options.onBoardState((state, msg) => panel.update(state, msg));
   return panel;
 }

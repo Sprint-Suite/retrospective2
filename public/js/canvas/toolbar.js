@@ -1,10 +1,11 @@
-// The tool row above the board: zoom out, slider, zoom in and Fit.
+// The zoom controls under the board: zoom out, the zoom level, zoom in and Fit to board.
 import { ZOOM, fitWidth, zoomAbout } from '../model/view.js';
+import { zoomLabel } from '../model/zoom-label.js';
 
 const centre = ({ width, height }) => ({ x: width / 2, y: height / 2 });
 
 export function wireToolbar(stageApi, container) {
-  const slider = document.getElementById('zoom-slider');
+  const level = document.getElementById('zoom-level');
   const viewport = () => ({ width: container.clientWidth, height: container.clientHeight });
   const zoomTo = (zoom) => {
     const size = viewport();
@@ -15,7 +16,6 @@ export function wireToolbar(stageApi, container) {
     stageApi.setView(view);
   };
   const zoomBy = (factor) => zoomTo(stageApi.getView().zoom * factor);
-  slider.addEventListener('input', () => zoomTo(Number(slider.value) / 100));
   document.getElementById('zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM.step));
   document.getElementById('zoom-in').addEventListener('click', () => zoomBy(ZOOM.step));
   document.getElementById('zoom-fit').addEventListener('click', () => {
@@ -23,6 +23,6 @@ export function wireToolbar(stageApi, container) {
     stageApi.setView(view, { animate: true });
   });
   stageApi.onViewChange((view) => {
-    slider.value = String(Math.round(view.zoom * 100));
+    level.textContent = zoomLabel(view.zoom);
   });
 }

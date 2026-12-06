@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="/css/board.css" />
     <link rel="stylesheet" href="/css/canvas.css" />
     <link rel="stylesheet" href="/css/facilitator.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
   </head>
 
   <body class="ins shell" data-app="retro">
@@ -82,92 +83,33 @@
       <div id="board-view" class="sh-board" hidden>
         <section class="sh-banner" aria-labelledby="board-title">
           <div>
-            <h1 id="board-title"></h1>
+            <h1 id="board-title" tabindex="-1"></h1>
             <p id="board-expiry" class="sh-sub"></p>
           </div>
-          <div class="sh-actions fc-bar">
-            <div id="timer" class="fc-timer">
-              <span class="fc-clock-icon" aria-hidden="true">⏱</span>
-              <span id="timer-display" class="fc-time" role="timer" aria-label="Timer">05:00</span>
-              <button
-                id="timer-edit"
-                class="fc-time fc-time--button"
-                type="button"
-                title="Set the timer"
-                hidden
-              >
-                05:00
-              </button>
-              <form id="timer-form" class="fc-timer-form" novalidate hidden>
-                <input
-                  id="timer-input"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  maxlength="5"
-                  aria-label="Timer length, minutes and seconds"
-                  aria-describedby="timer-error"
-                />
-                <button class="lp-btn-outline" type="submit">Set</button>
-                <p id="timer-error" class="fc-error" role="alert" hidden></p>
-              </form>
-              <span id="timer-controls" class="fc-timer-controls" hidden>
-                <button
-                  id="timer-toggle"
-                  class="lp-btn-outline fc-icon"
-                  type="button"
-                  aria-label="Start timer"
-                >
-                  ▶
-                </button>
-                <button
-                  id="timer-reset"
-                  class="lp-btn-outline fc-icon"
-                  type="button"
-                  aria-label="Reset timer"
-                >
-                  ↺
-                </button>
-                <button
-                  id="timer-add"
-                  class="lp-btn-outline fc-icon"
-                  type="button"
-                  aria-label="Add one minute"
-                >
-                  +1
-                </button>
-              </span>
-              <button
-                id="timer-mute"
-                class="lp-btn-outline fc-icon"
-                type="button"
-                aria-label="Mute the timer chime"
-                aria-pressed="false"
-              >
-                🔔
-              </button>
-            </div>
+          <div class="sh-actions">
             <div id="facilitator-actions" class="sh-actions" hidden>
-              <button id="tidy-button" class="lp-btn-outline" type="button">Tidy</button>
-              <button id="invite-button" class="lp-btn-outline" type="button" hidden>Invite</button>
               <span id="links-unsupported" class="fc-note" hidden>
                 Sharing links needs a newer browser.
               </span>
+              <button id="invite-button" class="lp-btn-outline" type="button" hidden>Invite</button>
               <button id="share-button" class="lp-btn-outline" type="button" hidden>
                 Share new link
               </button>
               <div class="fc-more">
                 <button
-                  id="export-button"
-                  class="lp-btn-outline"
+                  id="board-options-button"
+                  class="lp-btn-outline fc-icon"
                   type="button"
+                  aria-label="Board options"
+                  title="Board options"
+                  data-tip="Board options"
                   aria-haspopup="menu"
                   aria-expanded="false"
-                  aria-controls="export-menu"
+                  aria-controls="board-options-menu"
                 >
-                  Export
+                  ⋯
                 </button>
-                <div id="export-menu" class="fc-menu" role="menu" hidden>
+                <div id="board-options-menu" class="fc-menu" role="menu" hidden>
                   <button type="button" role="menuitem" data-format="csv">Download CSV</button>
                   <button type="button" role="menuitem" data-format="activity_csv">
                     Download activity CSV
@@ -176,21 +118,7 @@
                   <button id="confluence-button" type="button" role="menuitem">
                     Copy for Confluence
                   </button>
-                </div>
-              </div>
-              <div class="fc-more">
-                <button
-                  id="more-button"
-                  class="lp-btn-outline fc-icon"
-                  type="button"
-                  aria-label="More facilitator actions"
-                  aria-haspopup="menu"
-                  aria-expanded="false"
-                  aria-controls="more-menu"
-                >
-                  ⋯
-                </button>
-                <div id="more-menu" class="fc-menu" role="menu" hidden>
+                  <hr role="separator" />
                   <button id="lock-button" type="button" role="menuitem">Lock board</button>
                   <button id="issue-link-button" type="button" role="menuitem" hidden>
                     Issue new team link
@@ -201,55 +129,168 @@
                   <button id="regenerate-button" type="button" role="menuitem">
                     Regenerate facilitator link
                   </button>
+                  <hr role="separator" />
                   <button id="delete-board-button" type="button" role="menuitem">
                     Delete board…
                   </button>
                 </div>
               </div>
             </div>
+            <button
+              id="team-open"
+              class="lp-btn-outline"
+              type="button"
+              aria-expanded="false"
+              aria-controls="team-panel"
+              hidden
+            >
+              Team
+            </button>
           </div>
         </section>
         <div class="sh-grid">
-          <section id="board-canvas" class="cv" aria-label="Board">
-            <div class="cv-tools">
+          <div class="sh-work">
+            <div class="sh-toolbar">
+              <div class="sh-toolbar__add">
+                <button
+                  id="note-tool"
+                  class="lp-btn-primary"
+                  type="button"
+                  aria-pressed="false"
+                  disabled
+                >
+                  <span aria-hidden="true">+</span> Add note
+                </button>
+              </div>
+              <div class="sh-toolbar__timer">
+                <div id="timer" class="fc-timer">
+                  <span class="fc-clock-icon" aria-hidden="true">⏱</span>
+                  <span id="timer-display" class="fc-time" role="timer" aria-label="Timer"
+                    >05:00</span
+                  >
+                  <button
+                    id="timer-edit"
+                    class="fc-time fc-time--button"
+                    type="button"
+                    title="Set the timer"
+                    hidden
+                  >
+                    05:00
+                  </button>
+                  <form id="timer-form" class="fc-timer-form" novalidate hidden>
+                    <input
+                      id="timer-input"
+                      type="text"
+                      inputmode="numeric"
+                      autocomplete="off"
+                      maxlength="5"
+                      aria-label="Timer length, minutes and seconds"
+                      aria-describedby="timer-error"
+                    />
+                    <button class="lp-btn-outline" type="submit">Set</button>
+                    <p id="timer-error" class="fc-error" role="alert" hidden></p>
+                  </form>
+                  <span id="timer-controls" class="fc-timer-controls" hidden>
+                    <button
+                      id="timer-toggle"
+                      class="lp-btn-outline fc-toggle"
+                      type="button"
+                      aria-label="Start timer"
+                    >
+                      <span class="fc-toggle__icon" aria-hidden="true">▶</span>
+                      <span class="fc-toggle__text">Start</span>
+                    </button>
+                    <button
+                      id="timer-add"
+                      class="lp-btn-outline"
+                      type="button"
+                      aria-label="Add one minute"
+                    >
+                      +1 min
+                    </button>
+                    <button
+                      id="timer-reset"
+                      class="lp-btn-outline fc-icon fc-quiet"
+                      type="button"
+                      aria-label="Reset timer"
+                      title="Reset timer"
+                      data-tip="Reset timer"
+                    >
+                      ↺
+                    </button>
+                  </span>
+                  <button
+                    id="timer-mute"
+                    class="lp-btn-outline fc-icon"
+                    type="button"
+                    aria-label="Mute the timer chime"
+                    aria-pressed="false"
+                  >
+                    🔔
+                  </button>
+                </div>
+              </div>
+              <div class="sh-toolbar__tidy">
+                <button id="tidy-button" class="lp-btn-outline" type="button" hidden>
+                  Tidy board
+                </button>
+              </div>
+            </div>
+            <section id="board-canvas" class="cv" aria-label="Board">
+              <div id="board-stage" class="cv-stage"></div>
+              <p class="cv-note">
+                The board is drawn on a canvas, so it can't yet be used with a keyboard or screen
+                reader.
+              </p>
+            </section>
+            <div class="sh-boardfoot">
               <button
-                id="note-tool"
-                class="lp-btn-outline"
+                id="zoom-out"
+                class="lp-btn-outline fc-icon"
                 type="button"
-                aria-pressed="false"
-                disabled
+                aria-label="Zoom out"
+                title="Zoom out"
+                data-tip="Zoom out"
               >
-                Note
-              </button>
-              <button id="zoom-out" class="lp-btn-outline" type="button" aria-label="Zoom out">
                 −
               </button>
-              <input
-                id="zoom-slider"
-                type="range"
-                min="50"
-                max="300"
-                step="1"
-                value="100"
-                aria-label="Zoom"
-              />
-              <button id="zoom-in" class="lp-btn-outline" type="button" aria-label="Zoom in">
+              <output id="zoom-level" class="sh-zoom" aria-label="Zoom level" aria-live="off"
+                >100%</output
+              >
+              <button
+                id="zoom-in"
+                class="lp-btn-outline fc-icon"
+                type="button"
+                aria-label="Zoom in"
+                title="Zoom in"
+                data-tip="Zoom in"
+              >
                 +
               </button>
-              <button id="zoom-fit" class="lp-btn-outline" type="button">Fit</button>
+              <button id="zoom-fit" class="lp-btn-outline" type="button">Fit to board</button>
             </div>
-            <div id="board-stage" class="cv-stage"></div>
-            <p class="cv-note">
-              The board is drawn on a canvas, so it can't yet be used with a keyboard or screen
-              reader.
-            </p>
-          </section>
-          <aside class="sh-team" aria-labelledby="team-title">
+          </div>
+          <aside id="team-panel" class="sh-team" aria-labelledby="team-title">
             <div class="sh-team__head">
-              <h2 id="team-title">Team</h2>
+              <h2 id="team-title" tabindex="-1">Team</h2>
               <span id="team-count" class="sh-count"></span>
+              <button
+                id="team-toggle"
+                class="lp-btn-outline fc-icon sh-team__toggle"
+                type="button"
+                aria-label="Hide team panel"
+                title="Hide team panel"
+                data-tip="Hide team panel"
+                aria-expanded="true"
+                aria-controls="team-panel"
+              >
+                <span aria-hidden="true"></span>
+              </button>
             </div>
             <ul id="team-list" class="sh-team__list"></ul>
+            <div id="team-menu" class="fc-menu sh-team__menu" role="menu" hidden>
+              <button id="team-remove" type="button" role="menuitem">Remove</button>
+            </div>
             <details id="activity-panel" class="act" open></details>
           </aside>
         </div>

@@ -71,8 +71,14 @@ async function confirmIn(page, label) {
 }
 
 async function menuItem(page, name) {
-  await page.getByRole('button', { name: 'More facilitator actions' }).click();
+  await page.getByRole('button', { name: 'Board options' }).click();
   return page.getByRole('menuitem', { name });
+}
+
+// Opens the participant menu on that person's Team row and picks Remove.
+async function removeMember(page, name) {
+  await page.getByRole('button', { name: `Actions for ${name}` }).click();
+  await page.getByRole('menuitem', { name: `Remove ${name}` }).click();
 }
 
 async function lockBoard(page) {
@@ -109,6 +115,7 @@ module.exports = {
   clipboard,
   confirmIn,
   menuItem,
+  removeMember,
   lockBoard,
   shareNewLink,
   stored,

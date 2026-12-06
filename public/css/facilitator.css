@@ -1,9 +1,4 @@
-/* Banner timer, facilitator controls, Team Remove and the confirm dialog. */
-.shell .fc-bar {
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-}
+/* Toolbar timer, facilitator controls, the popup menu, and the confirm and export dialogs. */
 .shell .fc-timer,
 .shell .fc-timer-controls,
 .shell .fc-timer-form {
@@ -121,12 +116,6 @@
 .shell .fc-menu button:hover,
 .shell .fc-menu button:focus-visible {
   background: var(--lp-wash);
-}
-.ins .member-remove {
-  min-height: 32px;
-  margin-left: auto;
-  padding: 0 10px;
-  font-size: 13px;
 }
 .ins dialog.fc-dialog {
   margin: auto;

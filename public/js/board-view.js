@@ -62,15 +62,27 @@ export function renderBanner(board) {
   document.title = `${board.name} · Sprintretro`;
 }
 
-function removeButton(person, onRemove) {
-  const button = el('button', 'lp-btn-outline member-remove', 'Remove');
+// The ⋯ trigger for the participant menu; team-menu.js handles its clicks by delegation.
+function moreButton(person) {
+  const button = el('button', 'lp-btn-outline fc-icon member-more', '⋯');
+  const label = `Actions for ${person.name}`;
   button.type = 'button';
-  button.setAttribute('aria-label', `Remove ${person.name}`);
-  button.addEventListener('click', () => onRemove(person));
+  button.dataset.personId = person.id;
+  button.title = label;
+  button.dataset.tip = label;
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-haspopup', 'menu');
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-controls', 'team-menu');
   return button;
 }
 
-function member(person, me, onRemove) {
+function roleText(person) {
+  const role = person.isFacilitator ? 'Facilitator' : 'Team Member';
+  return person.online ? role : `${role} · Offline`;
+}
+
+function member(person, me, canRemove) {
   const item = el('li', person.online ? 'member' : 'member is-offline');
   const dot = el('span', 'member-dot');
   if (HEX.test(person.colour)) dot.style.backgroundColor = person.colour;
@@ -78,13 +90,9 @@ function member(person, me, onRemove) {
   const line = el('span', 'member-line');
   line.append(el('span', 'member-name', person.name));
   if (person.id === me) line.append(el('span', 'member-you', '(You)'));
-  text.append(
-    line,
-    el('span', 'member-role', person.isFacilitator ? 'Facilitator' : 'Team Member'),
-  );
+  text.append(line, el('span', 'member-role', roleText(person)));
   item.append(dot, text);
-  if (onRemove && person.id !== me) item.append(removeButton(person, onRemove));
-  if (!person.online) item.title = 'Offline';
+  if (canRemove && person.id !== me) item.append(moreButton(person));
   return item;
 }
 
@@ -94,9 +102,10 @@ export const teamOrder = (team) => [
   ...team.filter((p) => !p.online),
 ];
 
-// onRemove(person), when given, puts Remove on every row but mine.
-export function renderTeam(team, me, onRemove = null) {
-  $('team-list').replaceChildren(...teamOrder(team).map((p) => member(p, me, onRemove)));
+// With canRemove, every row but mine gets the participant menu's ⋯ trigger.
+export function renderTeam(team, me, canRemove = false) {
+  $('team-list').replaceChildren(...teamOrder(team).map((p) => member(p, me, canRemove)));
   const online = team.filter((p) => p.online).length;
   $('team-count').textContent = `${online} online`;
+  return online;
 }

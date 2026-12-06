@@ -1,9 +1,7 @@
-// The facilitator's Export menu: three downloads and Copy for Confluence. Each item sends
-// an `export` request; the reply to this socket alone carries the file.
-import { canMutate } from '../board-state.js';
+// The export items in Board options: three downloads and Copy for Confluence. Each item
+// sends an `export` request; the reply to this socket alone carries the file.
 import { confluenceHtml, confluenceText } from '../model/confluence.js';
 import { el, showToast } from '../ui.js';
-import { popupMenu } from './menu.js';
 
 const REFUSALS = {
   too_soon: 'Export again in a moment',
@@ -77,13 +75,11 @@ function writeClipboard(html, text) {
 }
 
 class ExportPanel {
-  constructor({ send }) {
+  constructor({ send, options }) {
     this.send = send;
+    this.options = options;
     this.pending = new Map();
-    this.button = document.getElementById('export-button');
-    const menu = document.getElementById('export-menu');
-    this.menu = popupMenu(this.button, menu);
-    menu.querySelectorAll('[data-format]').forEach((item) => {
+    document.querySelectorAll('#board-options-menu [data-format]').forEach((item) => {
       item.addEventListener('click', () => this.download(item.dataset.format));
     });
     document.getElementById('confluence-button').addEventListener('click', () => this.copy());
@@ -91,7 +87,7 @@ class ExportPanel {
 
   // Resolves with the reply; rejects on a refusal (already toasted) or a lost socket.
   request(format) {
-    this.menu.close();
+    this.options.close();
     return new Promise((resolve, reject) => {
       this.pending.set(this.send({ type: 'export', format }), { resolve, reject });
     });
@@ -110,8 +106,7 @@ class ExportPanel {
     );
   }
 
-  update(state, msg) {
-    this.button.disabled = !canMutate(state);
+  update(msg) {
     if (msg.type === 'disconnected') this.dropPending();
     const waiting = msg.ref === undefined ? undefined : this.pending.get(msg.ref);
     if (!waiting) return;
@@ -129,9 +124,9 @@ class ExportPanel {
   }
 }
 
-// options: { send, onBoardState }
-export function wireExport(options) {
-  const panel = new ExportPanel(options);
-  options.onBoardState((state, msg) => panel.update(state, msg));
+// wiring: { send, onBoardState, options } where options is the Board options handle.
+export function wireExport(wiring) {
+  const panel = new ExportPanel(wiring);
+  wiring.onBoardState((state, msg) => panel.update(msg));
   return panel;
 }
