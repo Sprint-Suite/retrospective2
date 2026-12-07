@@ -94,6 +94,8 @@ test('duplicate addresses of the public pages 301 to the canonical path', async 
     '/privacy.html': '/privacy',
     '/privacy/': '/privacy',
     '/privacy/?x=1': '/privacy?x=1',
+    '/%69ndex.html': '/',
+    '/privacy%2ehtml': '/privacy',
   };
   for (const [from, to] of Object.entries(cases)) {
     const res = await request(app).get(from);
@@ -104,7 +106,7 @@ test('duplicate addresses of the public pages 301 to the canonical path', async 
 
 test('pages are not served at other casings or as the raw board template', async () => {
   const app = buildApp();
-  for (const url of ['/board.html', '/Privacy', '/PRIVACY']) {
+  for (const url of ['/board.html', '/%62oard.html', '/Privacy', '/PRIVACY']) {
     const res = await request(app).get(url);
     assert.equal(res.status, 404, url);
   }
