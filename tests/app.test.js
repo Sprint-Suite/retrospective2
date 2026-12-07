@@ -69,3 +69,55 @@ test('GET /privacy serves the privacy page with the contact address', async () =
   assert.match(res.headers['content-type'], /text\/html/);
   assert.match(res.text, /david@sprintsuite\.uk/);
 });
+
+test('each sitemap URL serves a 200 page whose canonical is that exact URL', async () => {
+  const app = buildApp();
+  const sitemap = await request(app).get('/sitemap.xml');
+  const locs = [...sitemap.text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.ok(locs.length > 0);
+  for (const loc of locs) {
+    const res = await request(app).get(new URL(loc).pathname);
+    assert.equal(res.status, 200, loc);
+    const canonicals = [...res.text.matchAll(/<link rel="canonical" href="([^"]+)"/g)];
+    assert.deepEqual(
+      canonicals.map((m) => m[1]),
+      [loc],
+      loc,
+    );
+  }
+});
+
+test('duplicate addresses of the public pages 301 to the canonical path', async () => {
+  const app = buildApp();
+  const cases = {
+    '/index.html': '/',
+    '/privacy.html': '/privacy',
+    '/privacy/': '/privacy',
+    '/privacy/?x=1': '/privacy?x=1',
+    '/%69ndex.html': '/',
+    '/privacy%2ehtml': '/privacy',
+    '/%2Findex.html': '/',
+    '//privacy.html': '/privacy',
+    '/css/%2e%2e/index.html': '/',
+  };
+  for (const [from, to] of Object.entries(cases)) {
+    const res = await request(app).get(from);
+    assert.equal(res.status, 301, from);
+    assert.equal(res.headers.location, to, from);
+  }
+});
+
+test('pages are not served at other casings or as the raw board template', async () => {
+  const app = buildApp();
+  for (const url of [
+    '/board.html',
+    '/%62oard.html',
+    '/%2Fboard.html',
+    '//board.html',
+    '/Privacy',
+    '/PRIVACY',
+  ]) {
+    const res = await request(app).get(url);
+    assert.equal(res.status, 404, url);
+  }
+});
