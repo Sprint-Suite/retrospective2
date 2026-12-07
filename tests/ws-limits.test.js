@@ -51,6 +51,18 @@ test('message rate forgives an excess window followed by a quiet one', () => {
   assert.deepEqual([rate.hit(), rate.hit()], ['ok', 'drop']);
 });
 
+test('message rate windows follow elapsed time, not the wall clock', (t) => {
+  let mono = 0;
+  let wall = 1_000_000;
+  t.mock.method(performance, 'now', () => mono);
+  t.mock.method(Date, 'now', () => wall);
+  const rate = createMessageRate({ perSecond: 1 });
+  assert.deepEqual([rate.hit(), rate.hit()], ['ok', 'drop']);
+  mono += 1100;
+  wall += 600;
+  assert.equal(rate.hit(), 'ok');
+});
+
 let env;
 const delivered = [];
 test.beforeEach(async () => {
