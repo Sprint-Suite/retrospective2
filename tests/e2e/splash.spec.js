@@ -31,3 +31,19 @@ test('a blocked Turnstile script shows the unavailable message once the form is 
   );
   await expect(page.getByRole('button', { name: 'Create board' })).toBeDisabled();
 });
+
+test('the splash shows the retrospective how-to and valid WebApplication data', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'How to run a sprint retrospective' }),
+  ).toBeVisible();
+  const app = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(app['@type']).toBe('WebApplication');
+  expect(app.name).toBe('Sprintretro');
+  expect(app.offers.price).toBe('0');
+  const description = await page.locator('meta[name="description"]').getAttribute('content');
+  expect(description).toContain('for Scrum and Agile teams.');
+  expect(app.description).toBe(description);
+});
