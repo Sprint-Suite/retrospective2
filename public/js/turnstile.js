@@ -39,6 +39,7 @@ export async function mountTurnstile(container, { onToken, onExpired, onUnavaila
     const [turnstile, sitekey] = await Promise.all([loadScript(), fetchSiteKey()]);
     const widgetId = turnstile.render(container, {
       sitekey,
+      size: 'flexible',
       callback: onToken,
       'expired-callback': onExpired,
       'error-callback': () => {
